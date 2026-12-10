@@ -312,7 +312,7 @@ func TestSealtest_Augmenter_Faults(t *testing.T) {
 		}{
 			{sealtest.RefuseRevokedSigner, 422, "revoked", "signer"},
 			{sealtest.RefuseRevokedTSA, 422, "revoked", "tsa"},
-			{sealtest.RefuseEvidenceUnavailable, 424, "evidence_unavailable", ""},
+			{sealtest.RefuseEvidenceUnavailable, 503, "evidence_unavailable", ""},
 			{sealtest.RefuseBadInput, 400, "bad_input", ""},
 		} {
 			f.aug.SetFaults(sealtest.AugmenterFaults{Refuse: tc.r})
@@ -347,20 +347,20 @@ func TestSealtest_Augmenter_EvidenceRules(t *testing.T) {
 	}
 	t.Run("OCSP outage", func(t *testing.T) {
 		status, code, _ := run(t, func(f *bt) { f.rev.SetFaults(sealtest.RevocationFaults{OCSPStatus: 503}) })
-		if status != 424 || code != "evidence_unavailable" {
+		if status != 503 || code != "evidence_unavailable" {
 			t.Fatalf("%d %s", status, code)
 		}
 	})
 	t.Run("CRL outage", func(t *testing.T) {
 		status, code, _ := run(t, func(f *bt) { f.rev.SetFaults(sealtest.RevocationFaults{CRLStatus: 500}) })
-		if status != 424 || code != "evidence_unavailable" {
+		if status != 503 || code != "evidence_unavailable" {
 			t.Fatalf("%d %s", status, code)
 		}
 	})
 	t.Run("garbage evidence", func(t *testing.T) {
 		for name, fl := range map[string]sealtest.RevocationFaults{"OCSP": {GarbageOCSP: true}, "CRL": {GarbageCRL: true}} {
 			status, code, _ := run(t, func(f *bt) { f.rev.SetFaults(fl) })
-			if status != 424 || code != "evidence_unavailable" {
+			if status != 503 || code != "evidence_unavailable" {
 				t.Errorf("%s: %d %s", name, status, code)
 			}
 		}

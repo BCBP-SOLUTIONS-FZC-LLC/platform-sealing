@@ -109,7 +109,7 @@ func (a *Augmenter) serve(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusUnprocessableEntity, "revoked", "tsa", "tsa chain revoked")
 		return
 	case RefuseEvidenceUnavailable:
-		refuse(w, http.StatusFailedDependency, "evidence_unavailable", "", "no revocation evidence")
+		refuse(w, http.StatusServiceUnavailable, "evidence_unavailable", "", "no revocation evidence")
 		return
 	case RefuseBadInput:
 		refuse(w, http.StatusBadRequest, "bad_input", "", "not a B-T PDF")
@@ -248,7 +248,7 @@ func (a *Augmenter) extend(ctx context.Context, in []byte, f AugmenterFaults) (o
 		for _, c := range chains {
 			raw, resp, err := fetchOCSP(ctx, client, c.leaf, c.issuer)
 			if err != nil {
-				return nil, http.StatusFailedDependency, "evidence_unavailable", "", err
+				return nil, http.StatusServiceUnavailable, "evidence_unavailable", "", err
 			}
 			if resp.Status != ocsp.Good {
 				return nil, http.StatusUnprocessableEntity, "revoked", c.name, fmt.Errorf("OCSP status %d for the %s leaf", resp.Status, c.name)
@@ -257,15 +257,15 @@ func (a *Augmenter) extend(ctx context.Context, in []byte, f AugmenterFaults) (o
 		}
 		cdp := chains[0].issuer.CRLDistributionPoints
 		if len(cdp) == 0 {
-			return nil, http.StatusFailedDependency, "evidence_unavailable", "", fmt.Errorf("intermediate has no CDP")
+			return nil, http.StatusServiceUnavailable, "evidence_unavailable", "", fmt.Errorf("intermediate has no CDP")
 		}
 		der, err := httpGet(ctx, client, cdp[0])
 		if err != nil {
-			return nil, http.StatusFailedDependency, "evidence_unavailable", "", err
+			return nil, http.StatusServiceUnavailable, "evidence_unavailable", "", err
 		}
 		crl, err := x509.ParseRevocationList(der)
 		if err != nil {
-			return nil, http.StatusFailedDependency, "evidence_unavailable", "", err
+			return nil, http.StatusServiceUnavailable, "evidence_unavailable", "", err
 		}
 		for _, c := range chains {
 			for _, e := range crl.RevokedCertificateEntries {
