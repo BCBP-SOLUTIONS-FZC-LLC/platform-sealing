@@ -232,6 +232,7 @@ func sameLengthTwin(issuer, leaf *Cert) (*x509.Certificate, error) {
 			SerialNumber: l.SerialNumber, Subject: l.Subject,
 			NotBefore: l.NotBefore, NotAfter: l.NotAfter.Add(time.Duration(i) * time.Second),
 			KeyUsage: l.KeyUsage, BasicConstraintsValid: true,
+			OCSPServer: l.OCSPServer, IssuingCertificateURL: l.IssuingCertificateURL, CRLDistributionPoints: l.CRLDistributionPoints,
 		}
 		for _, e := range l.Extensions {
 			if e.Id.Equal(asn1.ObjectIdentifier{2, 5, 29, 37}) {

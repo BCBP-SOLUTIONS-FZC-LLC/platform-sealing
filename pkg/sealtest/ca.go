@@ -9,6 +9,8 @@ import (
 	"encoding/asn1"
 	"encoding/pem"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,6 +33,11 @@ type CA struct {
 	// TSABundle and SigningBundle are what a Verifier and a Sealer take:
 	// the root as anchor, the matching intermediate as chain element.
 	TSABundle, SigningBundle *trust.Bundle
+	// RevocationURL is where the AIA and CDP extensions of every certificate
+	// point. Until NewRevocation installs its handler it answers 503.
+	RevocationURL string
+
+	handler atomic.Value // http.Handler of NewRevocation
 }
 
 var serial atomic.Int64
@@ -62,9 +69,21 @@ type LeafOptions struct {
 func NewCA(t testing.TB) *CA {
 	t.Helper()
 	ca := &CA{}
-	ca.Root = mustCert(t, "Test Platform Root", nil, true, LeafOptions{}, nil, nil)
-	ca.TSAIntermediate = mustCert(t, "Test TSA Intermediate", ca.Root, true, LeafOptions{}, nil, nil)
-	ca.SealingIntermediate = mustCert(t, "Test Sealing Intermediate", ca.Root, true, LeafOptions{}, nil, nil)
+	// The revocation endpoint exists before any certificate, so its URL can go
+	// into every AIA and CDP extension. NewRevocation fills in the handler.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h, ok := ca.handler.Load().(http.Handler); ok {
+			h.ServeHTTP(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(srv.Close)
+	ca.RevocationURL = srv.URL
+	ca.Root = mustCert(t, "Test Platform Root", nil, true, LeafOptions{}, nil, nil, certURLs{})
+	rootURLs := certURLs{ocsp: srv.URL + "/ocsp/root", issuer: srv.URL + "/ca/root.cer", crl: srv.URL + "/crl/root.crl"}
+	ca.TSAIntermediate = mustCert(t, "Test TSA Intermediate", ca.Root, true, LeafOptions{}, nil, nil, rootURLs)
+	ca.SealingIntermediate = mustCert(t, "Test Sealing Intermediate", ca.Root, true, LeafOptions{}, nil, nil, rootURLs)
 	ca.TSABundle = mustBundle(t, ca.Root, ca.TSAIntermediate)
 	ca.SigningBundle = mustBundle(t, ca.Root, ca.SealingIntermediate)
 	return ca
@@ -76,7 +95,7 @@ func (c *CA) IssueTSALeaf(t testing.TB, o LeafOptions) *Cert {
 	if o.CommonName == "" {
 		o.CommonName = "Test TSA"
 	}
-	return mustCert(t, o.CommonName, c.TSAIntermediate, false, o, nil, tsaEKU(t, o.EKU))
+	return mustCert(t, o.CommonName, c.TSAIntermediate, false, o, nil, tsaEKU(t, o.EKU), c.leafURLs("tsa"))
 }
 
 // IssueSealingLeaf issues a sealing certificate for pub under the sealing
@@ -86,7 +105,7 @@ func (c *CA) IssueSealingLeaf(t testing.TB, pub *ecdsa.PublicKey, o LeafOptions)
 	if o.CommonName == "" {
 		o.CommonName = "Test Sealing Key"
 	}
-	return mustCert(t, o.CommonName, c.SealingIntermediate, false, o, pub, nil)
+	return mustCert(t, o.CommonName, c.SealingIntermediate, false, o, pub, nil, c.leafURLs("sealing"))
 }
 
 func tsaEKU(t testing.TB, m EKUMode) []pkix.Extension {
@@ -111,7 +130,16 @@ func tsaEKU(t testing.TB, m EKUMode) []pkix.Extension {
 	return []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 5, 29, 37}, Critical: critical, Value: v}}
 }
 
-func mustCert(t testing.TB, cn string, parent *Cert, isCA bool, o LeafOptions, pub *ecdsa.PublicKey, ext []pkix.Extension) *Cert {
+// certURLs are the AIA and CDP entries of a certificate; empty means none.
+type certURLs struct{ ocsp, issuer, crl string }
+
+// leafURLs are the AIA entries of an end-entity certificate: OCSP only, since
+// leaves get OCSP evidence and no CRL (LLD §7.5.1).
+func (c *CA) leafURLs(issuer string) certURLs {
+	return certURLs{ocsp: c.RevocationURL + "/ocsp/" + issuer, issuer: c.RevocationURL + "/ca/" + issuer + ".cer"}
+}
+
+func mustCert(t testing.TB, cn string, parent *Cert, isCA bool, o LeafOptions, pub *ecdsa.PublicKey, ext []pkix.Extension, urls certURLs) *Cert {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -135,6 +163,15 @@ func mustCert(t testing.TB, cn string, parent *Cert, isCA bool, o LeafOptions, p
 		SerialNumber: big.NewInt(serial.Add(1)), Subject: pkix.Name{CommonName: cn},
 		NotBefore: nb, NotAfter: na, BasicConstraintsValid: true, IsCA: isCA,
 		ExtraExtensions: ext,
+	}
+	if urls.ocsp != "" {
+		tmpl.OCSPServer = []string{urls.ocsp}
+	}
+	if urls.issuer != "" {
+		tmpl.IssuingCertificateURL = []string{urls.issuer}
+	}
+	if urls.crl != "" {
+		tmpl.CRLDistributionPoints = []string{urls.crl}
 	}
 	switch {
 	case isCA:
