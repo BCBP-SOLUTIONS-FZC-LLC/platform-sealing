@@ -1,11 +1,13 @@
 module github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing
 
-go 1.26.0
+go 1.27.0
 
-toolchain go1.26.11
+toolchain go1.27.5
 
 require (
 	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0
+	github.com/digitorus/pkcs7 v0.0.0-20260914070511-d678ea5ea03f
+	github.com/digitorus/timestamp v0.0.0-20250524132541-c45532741eea
 	github.com/google/uuid v1.6.0
 	github.com/gowebpki/jcs v1.0.2
 )

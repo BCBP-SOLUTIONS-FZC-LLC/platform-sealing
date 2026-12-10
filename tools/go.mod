@@ -1,8 +1,8 @@
 module github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/tools
 
-go 1.26.0
+go 1.27.0
 
-toolchain go1.26.11
+toolchain go1.27.5
 
 tool (
 	github.com/fe3dback/go-arch-lint

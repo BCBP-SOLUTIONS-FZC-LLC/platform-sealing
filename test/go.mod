@@ -1,13 +1,14 @@
 module github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/test
 
-go 1.26.0
+go 1.27.0
 
-toolchain go1.26.11
+toolchain go1.27.5
 
 replace github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing => ../
 
 require (
 	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing v0.0.0-00010101000000-000000000000
+	github.com/digitorus/timestamp v0.0.0-20250524132541-c45532741eea
 	github.com/google/uuid v1.6.0
 )
 
@@ -20,6 +21,7 @@ require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudwego/base64x v0.1.7 // indirect
+	github.com/digitorus/pkcs7 v0.0.0-20260914070511-d678ea5ea03f // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/gin-contrib/sse v1.1.1 // indirect
 	github.com/gin-gonic/gin v1.12.0 // indirect
