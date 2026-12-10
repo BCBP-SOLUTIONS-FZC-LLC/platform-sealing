@@ -1,0 +1,12 @@
+sequenceDiagram
+    participant A as Adopter service
+    participant G as tsa.Client
+    participant T as Timestamp service
+    A->>G: Anchor(ctx, digest)
+    alt length is not 32 bytes
+        G-->>A: ErrInvalidInput
+    end
+    G->>T: RFC 3161 request with the digest as imprint, nonce, certReq=true
+    T-->>G: granted reply with token
+    G->>G: validate reply as in section 7.3
+    G-->>A: Anchor with Token, Serial (decimal string), At

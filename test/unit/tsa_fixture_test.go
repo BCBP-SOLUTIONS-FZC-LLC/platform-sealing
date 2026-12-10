@@ -25,7 +25,7 @@ type tsaFixture struct {
 	bundle            *trust.Bundle
 }
 
-func newTSAFixture(t *testing.T) *tsaFixture {
+func newTSAFixture(t testing.TB) *tsaFixture {
 	t.Helper()
 	root := newTestCert(t, "TSA Root", nil, true)
 	inter := newTestCert(t, "TSA Intermediate", root, true)
@@ -60,7 +60,7 @@ type tokenSpec struct {
 
 // stamp makes a DER RFC 3161 token over imprint and returns it with the
 // parsed serial and genTime.
-func (f *tsaFixture) stamp(t *testing.T, imprint []byte, spec tokenSpec) (token []byte, serial string, at time.Time) {
+func (f *tsaFixture) stamp(t testing.TB, imprint []byte, spec tokenSpec) (token []byte, serial string, at time.Time) {
 	t.Helper()
 	if spec.hash == 0 {
 		spec.hash = crypto.SHA256
@@ -126,7 +126,7 @@ func splitOID(s string) []int {
 }
 
 // bundleOf builds a trust bundle from a root and an intermediate.
-func bundleOf(t *testing.T, root, inter *testCert) *trust.Bundle {
+func bundleOf(t testing.TB, root, inter *testCert) *trust.Bundle {
 	t.Helper()
 	b, err := trust.ParseBundle(root.pem, inter.pem)
 	if err != nil {

@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant C as Caller (RecordSealer or Anchor)
+    participant G as tsa.Client
+    participant T as Timestamp service
+    C->>G: Stamp(signature) or Anchor(digest)
+    G->>G: imprint = SHA-256(signature) or the 32-byte digest
+    G->>G: build request with SHA-256, random 64-bit nonce, certReq=true
+    loop up to 1 retry on network error or 5xx
+        G->>T: POST application/timestamp-query
+        T-->>G: application/timestamp-reply
+    end
+    alt 4xx or still failing after retry
+        G-->>C: ErrTimestampUnavailable
+    end
+    G->>G: status is granted
+    G->>G: hash is SHA-256, imprint and nonce match the request
+    G->>G: TSA certificate chains to trust bundle at token time with TimeStamping EKU
+    alt any check fails (never retried)
+        G-->>C: ErrTimestampUnavailable
+    end
+    G-->>C: token and time

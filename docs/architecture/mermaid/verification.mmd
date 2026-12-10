@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant A as Adopter service
+    participant V as Verifier
+    participant K as PublicKeySource (OpenBao transit)
+    A->>V: Verify(ctx, tenant, seal)
+    V->>V: require Version 1 and a bundle for TSAProfile
+    V->>V: SHA-256(Canonical) equals Hash, constant-time compare
+    alt mismatch
+        V-->>A: ErrVerification hash_mismatch
+    end
+    V->>K: PublicKey(tenant, KeyVersion)
+    alt key service unreachable
+        V-->>A: ErrVerification key_unavailable
+    end
+    K-->>V: public key
+    V->>V: require ECDSA P-256, then verify Signature over the digest
+    alt signature invalid
+        V-->>A: ErrVerification signature_invalid
+    end
+    V->>V: parse Token, imprint equals SHA-256(Signature)
+    alt imprint differs
+        V-->>A: ErrVerification imprint_mismatch
+    end
+    V->>V: chain Token to trust bundle at token time
+    alt chain fails
+        V-->>A: ErrVerification token_untrusted
+    end
+    V-->>A: nil

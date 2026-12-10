@@ -28,7 +28,7 @@ var testSerial atomic.Int64
 
 // newTestCert issues a certificate for cn. A nil parent makes it self-signed.
 // ca selects CA vs leaf basic constraints.
-func newTestCert(t *testing.T, cn string, parent *testCert, ca bool) *testCert {
+func newTestCert(t testing.TB, cn string, parent *testCert, ca bool) *testCert {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -65,7 +65,7 @@ func newTestCert(t *testing.T, cn string, parent *testCert, ca bool) *testCert {
 // newImpostor returns a CA certificate whose issuer name equals its subject
 // (like's subject) but that is signed by a different key: it looks
 // self-signed by name and is not.
-func newImpostor(t *testing.T, like *testCert) *testCert {
+func newImpostor(t testing.TB, like *testCert) *testCert {
 	t.Helper()
 	other := newTestCert(t, "other signer", nil, true)
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -90,7 +90,7 @@ func newImpostor(t *testing.T, like *testCert) *testCert {
 	return &testCert{cert: c, key: key, pem: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})}
 }
 
-func writeFile(t *testing.T, name string, data ...[]byte) string {
+func writeFile(t testing.TB, name string, data ...[]byte) string {
 	t.Helper()
 	var all []byte
 	for _, d := range data {
@@ -120,7 +120,7 @@ var (
 
 // newTSALeaf issues a TSA signing certificate under parent. notBefore and
 // notAfter of zero mean "valid from an hour ago for a day".
-func newTSALeaf(t *testing.T, parent *testCert, cn string, mode ekuMode, notBefore, notAfter time.Time) *testCert {
+func newTSALeaf(t testing.TB, parent *testCert, cn string, mode ekuMode, notBefore, notAfter time.Time) *testCert {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
