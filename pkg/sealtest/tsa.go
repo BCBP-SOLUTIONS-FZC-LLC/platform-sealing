@@ -1,7 +1,9 @@
 package sealtest
 
 import (
+	"bytes"
 	"crypto"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/asn1"
 	"errors"
@@ -22,7 +24,9 @@ const DefaultTSAPolicy = "1.3.6.1.4.1.99999.1"
 // TSAFaults are switches that make the fake TSA break one refusal rule of
 // LLD §7.3. The zero value is a well-behaved TSA.
 type TSAFaults struct {
-	WrongNonce     bool          // reply carries a different nonce (rule 1)
+	WrongNonce     bool          // reply carries a different nonce (rule 2)
+	OmitNonce      bool          // reply carries no nonce at all (rule 2)
+	ESSMismatch    bool          // signed ESSCertIDv2 names another certificate than the signer (rule 4)
 	WrongImprint   bool          // reply covers other bytes (rule 2)
 	WrongPolicy    string        // dotted OID stamped instead of Policy (rule 4)
 	Skew           time.Duration // genTime offset from now (rule 3)
@@ -140,6 +144,9 @@ func (f *TSA) respond(req timestamp.Request, fl TSAFaults) (*tsaResp, error) {
 	if fl.WrongNonce && nonce != nil {
 		nonce = new(big.Int).Add(nonce, big.NewInt(1))
 	}
+	if fl.OmitNonce {
+		nonce = nil
+	}
 	leaf := f.Leaf
 	if fl.Leaf != nil {
 		leaf = fl.Leaf
@@ -155,9 +162,26 @@ func (f *TSA) respond(req timestamp.Request, fl TSAFaults) (*tsaResp, error) {
 		Time: time.Now().Add(fl.Skew).UTC().Truncate(time.Second), Policy: oid, SerialNumber: serialNo,
 		AddTSACertificate: !fl.NoCertificate, Certificates: chain,
 	}
-	raw, err := ts.CreateResponseWithOpts(leaf.Cert, leaf.Key, crypto.SHA256)
+	signCert := leaf.Cert
+	var twin *x509.Certificate
+	if fl.ESSMismatch {
+		if twin, err = sameLengthTwin(f.CA.TSAIntermediate, leaf); err != nil {
+			return nil, err
+		}
+		signCert = twin
+	}
+	raw, err := ts.CreateResponseWithOpts(signCert, leaf.Key, crypto.SHA256)
 	if err != nil {
 		return nil, err
+	}
+	if twin != nil {
+		// The certificates field is unsigned: swap the real leaf in over the
+		// twin. Same issuer, serial, key and DER length, so the CMS signature
+		// still verifies, but the signed ESSCertIDv2 hashes the twin.
+		if !bytes.Contains(raw, twin.Raw) {
+			return nil, errors.New("sealtest: twin certificate not found in token")
+		}
+		raw = bytes.Replace(raw, twin.Raw, leaf.Cert.Raw, 1)
 	}
 	var env struct {
 		Status asn1.RawValue
@@ -166,10 +190,12 @@ func (f *TSA) respond(req timestamp.Request, fl TSAFaults) (*tsaResp, error) {
 	if _, err := asn1.Unmarshal(raw, &env); err != nil {
 		return nil, err
 	}
-	// Report what the token says, not what was asked for.
+	// Report what the token says, not what was asked for. Parse refuses a
+	// token whose time is outside the signer's validity: still return it, so
+	// a verifier under test is the one to refuse it.
 	parsed, err := timestamp.Parse(env.Token.FullBytes)
 	if err != nil {
-		return nil, err
+		return &tsaResp{raw: raw, RawToken: env.Token.FullBytes, SerialNumber: serialNo, Time: ts.Time}, nil
 	}
 	return &tsaResp{raw: raw, RawToken: env.Token.FullBytes, SerialNumber: parsed.SerialNumber, Time: parsed.Time}, nil
 }
@@ -194,4 +220,31 @@ func parseOID(s string) (asn1.ObjectIdentifier, error) {
 		n, have = n*10+int(c-'0'), true
 	}
 	return out, nil
+}
+
+// sameLengthTwin re-issues leaf under issuer with the same subject, serial,
+// key and extensions but a different validity end, retrying until its DER is
+// as long as the original's (ECDSA signature lengths vary by a byte or two).
+func sameLengthTwin(issuer, leaf *Cert) (*x509.Certificate, error) {
+	l := leaf.Cert
+	for i := 1; i <= 200; i++ {
+		tmpl := &x509.Certificate{
+			SerialNumber: l.SerialNumber, Subject: l.Subject,
+			NotBefore: l.NotBefore, NotAfter: l.NotAfter.Add(time.Duration(i) * time.Second),
+			KeyUsage: l.KeyUsage, BasicConstraintsValid: true,
+		}
+		for _, e := range l.Extensions {
+			if e.Id.Equal(asn1.ObjectIdentifier{2, 5, 29, 37}) {
+				tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, e)
+			}
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, issuer.Cert, l.PublicKey, issuer.Key)
+		if err != nil {
+			return nil, err
+		}
+		if len(der) == len(l.Raw) {
+			return x509.ParseCertificate(der)
+		}
+	}
+	return nil, errors.New("sealtest: no same-length twin certificate")
 }

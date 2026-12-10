@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/sha256"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"errors"
 	"io"
 	"math/big"
@@ -11,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/digitorus/pkcs7"
 	"github.com/digitorus/timestamp"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/digest"
@@ -217,5 +221,116 @@ func TestSealtest_CA_Shape(t *testing.T) {
 	leaf := ca.IssueSealingLeaf(t, &ca.Root.Key.PublicKey, sealtest.LeafOptions{})
 	if leaf.Cert.Subject.CommonName != "Test Sealing Key" || leaf.Cert.IsCA {
 		t.Fatalf("sealing leaf: %v", leaf.Cert.Subject)
+	}
+}
+
+// essHash returns the CertHash of the token's signed ESSCertIDv2 attribute and
+// the SHA-256 of the certificate that signed the token.
+func essHash(t *testing.T, token []byte) (attr, signer []byte) {
+	t.Helper()
+	p7, err := pkcs7.Parse(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ess struct {
+		Certs []struct {
+			HashAlgorithm pkix.AlgorithmIdentifier `asn1:"optional"`
+			CertHash      []byte
+			IssuerSerial  asn1.RawValue `asn1:"optional"`
+		}
+	}
+	if err := p7.UnmarshalSignedAttribute(asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 16, 2, 47}, &ess); err != nil || len(ess.Certs) != 1 {
+		t.Fatalf("ESSCertIDv2 attribute: %v (%d)", err, len(ess.Certs))
+	}
+	h := sha256.Sum256(p7.GetOnlySigner().Raw)
+	return ess.Certs[0].CertHash, h[:]
+}
+
+// §7.3 rule 2: a reply with no nonce is its own case, not a wrong nonce.
+func TestSealtest_TSA_NoNonce(t *testing.T) {
+	t.Parallel()
+	tsa := sealtest.NewTSA(t, sealtest.NewCA(t))
+	tsa.SetFaults(sealtest.TSAFaults{OmitNonce: true})
+	d := digest.SHA256([]byte("n"))
+	_, ts, _ := post(t, tsa.URL, d[:])
+	if ts == nil || ts.Nonce != nil {
+		t.Fatalf("reply should parse and carry no nonce: %+v", ts)
+	}
+}
+
+// §7.3 rule 4: the signed ESSCertIDv2 must name the signing certificate.
+func TestSealtest_TSA_ESSCertIDv2(t *testing.T) {
+	t.Parallel()
+	ca := sealtest.NewCA(t)
+	d := digest.SHA256([]byte("ess"))
+	for _, mismatch := range []bool{false, true} {
+		tsa := sealtest.NewTSA(t, ca)
+		tsa.SetFaults(sealtest.TSAFaults{ESSMismatch: mismatch})
+		_, ts, _ := post(t, tsa.URL, d[:])
+		if ts == nil {
+			t.Fatalf("mismatch=%v: no token", mismatch)
+		}
+		attr, signer := essHash(t, ts.RawToken)
+		if got := bytes.Equal(attr, signer); got == mismatch {
+			t.Errorf("mismatch=%v: attribute matches signer = %v", mismatch, got)
+		}
+		// The CMS signature and chain are still good: only rule 4 can catch it.
+		a := seal.Anchor{Token: ts.RawToken, Serial: ts.SerialNumber.String(), At: ts.Time, TSAProfile: seal.TSAPlatform}
+		if err := anchorVerifier(t, ca, sealtest.DefaultTSAPolicy).VerifyAnchor(context.Background(), d[:], a); err != nil {
+			t.Errorf("mismatch=%v: chain and signature should verify: %v", mismatch, err)
+		}
+	}
+}
+
+// §7.3 rule 3 and §8.7: the chain is checked at the token's own time. A
+// certificate that has expired since still verifies a token made while it was
+// valid; a token made outside its validity does not. (digitorus/timestamp sets
+// the CMS signing time to the signer's clock, so the fake cannot back-date a
+// token: the "since expired" case runs in real time.)
+func TestSealtest_TSA_ExpiredCertificateIsChecked_AtTokenTime(t *testing.T) {
+	t.Parallel()
+	ca := sealtest.NewCA(t)
+	d := digest.SHA256([]byte("expiry"))
+	v := anchorVerifier(t, ca, sealtest.DefaultTSAPolicy)
+
+	token := func(leaf *sealtest.Cert) seal.Anchor {
+		tsa := sealtest.NewTSA(t, ca)
+		tsa.SetFaults(sealtest.TSAFaults{Leaf: leaf})
+		body, _ := (&timestamp.Request{HashAlgorithm: crypto.SHA256, HashedMessage: d[:], Certificates: true}).Marshal()
+		resp, err := http.Post(tsa.URL, "application/timestamp-query", bytes.NewReader(body)) //nolint:noctx,gosec // test against a local httptest URL
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		raw, _ := io.ReadAll(resp.Body)
+		var env struct{ Status, Token asn1.RawValue }
+		if _, err := asn1.Unmarshal(raw, &env); err != nil {
+			t.Fatalf("no token: %v", err)
+		}
+		a := seal.Anchor{Token: env.Token.FullBytes, TSAProfile: seal.TSAPlatform}
+		if ts, err := timestamp.Parse(env.Token.FullBytes); err == nil {
+			a.Serial, a.At = ts.SerialNumber.String(), ts.Time
+		}
+		return a
+	}
+
+	// Valid for two more seconds: stamp now, let it expire, then verify.
+	shortLived := ca.IssueTSALeaf(t, sealtest.LeafOptions{NotAfter: time.Now().Add(2 * time.Second)})
+	a := token(shortLived)
+	if err := v.VerifyAnchor(context.Background(), d[:], a); err != nil {
+		t.Fatalf("token made while the certificate was valid: %v", err)
+	}
+	time.Sleep(time.Until(shortLived.Cert.NotAfter) + time.Second)
+	if !time.Now().After(shortLived.Cert.NotAfter) {
+		t.Fatal("certificate has not expired")
+	}
+	if err := v.VerifyAnchor(context.Background(), d[:], a); err != nil {
+		t.Fatalf("certificate expired since: the token must still verify (checked at genTime): %v", err)
+	}
+
+	// A token whose time is outside the certificate's validity does not.
+	expired := ca.IssueTSALeaf(t, sealtest.LeafOptions{NotBefore: time.Now().Add(-48 * time.Hour), NotAfter: time.Now().Add(-24 * time.Hour)})
+	if err := v.VerifyAnchor(context.Background(), d[:], token(expired)); err == nil {
+		t.Fatal("token made outside the certificate's validity verified")
 	}
 }

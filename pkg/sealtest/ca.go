@@ -128,7 +128,8 @@ func mustCert(t testing.TB, cn string, parent *Cert, isCA bool, o LeafOptions, p
 		na = time.Now().Add(24 * time.Hour)
 	}
 	if isCA {
-		na = time.Now().Add(10 * 365 * 24 * time.Hour)
+		// Backdated, so tests can model tokens made in the past.
+		nb, na = time.Now().Add(-30*24*time.Hour), time.Now().Add(10*365*24*time.Hour)
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(serial.Add(1)), Subject: pkix.Name{CommonName: cn},
