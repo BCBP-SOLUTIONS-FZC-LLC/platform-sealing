@@ -34,6 +34,7 @@ type bt struct {
 	tsa  *sealtest.TSA
 	aug  *sealtest.Augmenter
 	leaf *sealtest.Cert // the certificate pdfsign signed with
+	key  *ecdsa.PrivateKey
 	pdf  []byte
 }
 
@@ -59,12 +60,12 @@ func newSigned(t testing.TB, format pdfsign.Format) *bt {
 		t.Fatal(err)
 	}
 	leaf := ca.IssueSealingLeaf(t, &key.PublicKey, sealtest.LeafOptions{})
-	f.leaf = leaf
+	f.leaf, f.key = leaf, key
 	doc, err := pdfsign.Open(bytes.NewReader(sealtest.NewPDF(t)), int64(len(sealtest.NewPDF(t))))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sb := doc.Sign(key, leaf.Cert, ca.SealingIntermediate.Cert).Format(format).Reason("approved").Location("dept").SignerName("tenant")
+	sb := doc.Sign(key, leaf.Cert, ca.SealingIntermediate.Cert).Format(format).Reason("approved").Location("dept").SignerName("tenant").Contact(`{"deliverable":"7","role":"2"}`)
 	if format == pdfsign.PAdES_B_T {
 		sb.Timestamp(f.tsa.URL)
 	}

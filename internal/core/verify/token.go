@@ -37,11 +37,37 @@ type TokenTrust struct {
 	PolicyOIDs    []asn1.ObjectIdentifier // accepted policy OIDs, at least one
 }
 
+// NewTokenTrust builds a TokenTrust from a bundle's pools and the accepted
+// policy OIDs in dotted form. It refuses a missing roots pool, an empty OID
+// list and any OID that does not parse (LLD §5.4, §17.2); callers wrap the
+// error as sealerr.ErrConfig.
+func NewTokenTrust(roots, intermediates *x509.CertPool, policyOIDs []string) (TokenTrust, error) {
+	if roots == nil {
+		return TokenTrust{}, errors.New("no trust bundle roots")
+	}
+	if len(policyOIDs) == 0 {
+		return TokenTrust{}, errors.New("no policy OID")
+	}
+	oids := make([]asn1.ObjectIdentifier, 0, len(policyOIDs))
+	for _, s := range policyOIDs {
+		oid, err := ParseOID(s)
+		if err != nil {
+			return TokenTrust{}, err
+		}
+		oids = append(oids, oid)
+	}
+	return TokenTrust{Roots: roots, Intermediates: intermediates, PolicyOIDs: oids}, nil
+}
+
 // Token is what a verified RFC 3161 token proves.
 type Token struct {
 	Time   time.Time // genTime, authoritative
 	Serial *big.Int
 	Policy asn1.ObjectIdentifier
+	// Signer is the TSA certificate that signed the token; Certs are all the
+	// certificates the token embeds (candidates for path building only).
+	Signer *x509.Certificate
+	Certs  []*x509.Certificate
 }
 
 var (
@@ -106,7 +132,7 @@ func CheckToken(raw, wantImprint []byte, tt TokenTrust) (Token, error) {
 	if !policyAccepted(ts.Policy, tt.PolicyOIDs) {
 		return Token{}, fmt.Errorf("%w: policy OID %s not accepted", ErrUntrusted, ts.Policy)
 	}
-	return Token{Time: ts.Time, Serial: ts.SerialNumber, Policy: ts.Policy}, nil
+	return Token{Time: ts.Time, Serial: ts.SerialNumber, Policy: ts.Policy, Signer: signer, Certs: ts.Certificates}, nil
 }
 
 // checkTimestampingEKU requires the extended key usage extension to be

@@ -2,7 +2,6 @@ package seal
 
 import (
 	"context"
-	"encoding/asn1"
 	"errors"
 	"fmt"
 
@@ -54,21 +53,14 @@ func NewVerifier(k PublicKeySource, o VerifyOptions, opts ...Option) (*Verifier,
 	}
 	tsa := make(map[TSAProfile]verify.TokenTrust, len(o.TSA))
 	for profile, t := range o.TSA {
-		if t.Bundle == nil || t.Bundle.Roots == nil {
+		if t.Bundle == nil {
 			return nil, configErr(fmt.Errorf("seal: TSA profile %q has no trust bundle", profile))
 		}
-		if len(t.PolicyOIDs) == 0 {
-			return nil, configErr(fmt.Errorf("seal: TSA profile %q has no policy OID", profile))
+		tt, err := verify.NewTokenTrust(t.Bundle.Roots, t.Bundle.Intermediates, t.PolicyOIDs)
+		if err != nil {
+			return nil, configErr(fmt.Errorf("seal: TSA profile %q: %w", profile, err))
 		}
-		oids := make([]asn1.ObjectIdentifier, 0, len(t.PolicyOIDs))
-		for _, s := range t.PolicyOIDs {
-			oid, err := verify.ParseOID(s)
-			if err != nil {
-				return nil, configErr(fmt.Errorf("seal: TSA profile %q: %w", profile, err))
-			}
-			oids = append(oids, oid)
-		}
-		tsa[profile] = verify.TokenTrust{Roots: t.Bundle.Roots, Intermediates: t.Bundle.Intermediates, PolicyOIDs: oids}
+		tsa[profile] = tt
 	}
 	return &Verifier{keys: k, tsa: tsa, opts: newOptions(opts)}, nil
 }

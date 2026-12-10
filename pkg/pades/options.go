@@ -1,0 +1,92 @@
+package pades
+
+import (
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/seal"
+)
+
+// Defaults of LLD §5.5.
+const (
+	defaultMaxPDF     = 64 << 20  // WithMaxPDFSize
+	defaultMaxMark    = 512 << 10 // WithMaxMarkSize
+	defaultFieldLimit = 256       // WithFieldLimit
+	defaultMaxDSS     = 1 << 20   // WithMaxDSSSize
+)
+
+type options struct {
+	clock      seal.Clock
+	logger     gincommon.Logger
+	maxPDF     int
+	maxMark    int
+	fieldLimit int
+	maxDSS     int
+}
+
+func newOptions(opts []Option) options {
+	o := options{maxPDF: defaultMaxPDF, maxMark: defaultMaxMark, fieldLimit: defaultFieldLimit, maxDSS: defaultMaxDSS}
+	for _, f := range opts {
+		f(&o)
+	}
+	return o
+}
+
+// Option configures a Verifier or a PDFSealer (LLD §5.5).
+type Option func(*options)
+
+// WithClock sets the clock. A nil clock is ignored.
+func WithClock(c seal.Clock) Option {
+	return func(o *options) {
+		if c != nil {
+			o.clock = c
+		}
+	}
+}
+
+// WithLogger sets the platform-gincommon logger. Nothing secret is logged. A
+// nil logger is ignored.
+func WithLogger(l gincommon.Logger) Option {
+	return func(o *options) {
+		if l != nil {
+			o.logger = l
+		}
+	}
+}
+
+// WithMaxPDFSize bounds the PDF accepted (default 64 MiB). A value below 1 is ignored.
+func WithMaxPDFSize(n int) Option {
+	return func(o *options) {
+		if n > 0 {
+			o.maxPDF = n
+		}
+	}
+}
+
+// WithMaxMarkSize bounds the mark image (default 512 KiB). A value below 1 is ignored.
+func WithMaxMarkSize(n int) Option {
+	return func(o *options) {
+		if n > 0 {
+			o.maxMark = n
+		}
+	}
+}
+
+// WithFieldLimit bounds the signature dictionary fields (default 256 bytes). A
+// value below 1 is ignored.
+func WithFieldLimit(n int) Option {
+	return func(o *options) {
+		if n > 0 {
+			o.fieldLimit = n
+		}
+	}
+}
+
+// WithMaxDSSSize bounds the incremental update (default 1 MiB). A value below 1
+// is ignored.
+func WithMaxDSSSize(n int) Option {
+	return func(o *options) {
+		if n > 0 {
+			o.maxDSS = n
+		}
+	}
+}
