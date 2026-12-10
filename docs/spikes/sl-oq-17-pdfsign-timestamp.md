@@ -31,3 +31,10 @@ Source read: `github.com/digitorus/pdfsign@v1.0.0` (the pin named in LLD §3.1; 
 
 - No run against a TSA. The nonce and timeout behaviour is from reading the source, not from a test. Phase 4's `sealtest.NewTSA` fault switches (wrong nonce, wrong imprint) will cover it.
 - The pin could not be compared with the Tender `go.mod` (not available).
+
+## Decision (user, accepted)
+
+Keep `pdfsign`'s own RFC 3161 request over plain HTTPS. No mTLS, proxy or injected client on the PDF timestamp path. SL-OQ-17 is closed on this basis.
+
+- **Assumption:** the Platform TSA is reachable over HTTPS from adopter namespaces without client-supplied transport settings. Platform to confirm (SL-OQ-1).
+- **Trigger to revisit:** if Platform later requires mTLS or a proxy on the TSA path, the PDF path moves to "sign, then attach the token from our own `tsa.Client`" as a new `Seal.Version`.
