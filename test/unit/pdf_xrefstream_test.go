@@ -22,6 +22,9 @@ type upd struct {
 	noSelf     bool   // the xref stream does not list itself
 	badZlib    bool
 	noInfo     bool
+	extraObj   string // an extra object written to the update, and its number
+	extraNum   int
+	pagesRef   string // replaces "13 0 R" in the catalog's /Pages
 }
 
 const (
@@ -42,7 +45,15 @@ func (u upd) build(t *testing.T, base []byte) (all []byte, signedEnd int) {
 		off[n] = b.Len()
 		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", n, body)
 	}
-	obj(11, "<< /PageMode /UseNone /Pages 13 0 R /Type /Catalog /DSS 20 0 R"+u.extraCat+" >>")
+	pages := "13 0 R"
+	if u.pagesRef != "" {
+		pages = u.pagesRef
+	}
+	obj(11, "<< /PageMode /UseNone /Pages "+pages+" /Type /Catalog /DSS 20 0 R"+u.extraCat+" >>")
+	if u.extraObj != "" {
+		off[u.extraNum] = b.Len()
+		b.WriteString(u.extraObj)
+	}
 	obj(20, "<< /Type /DSS /Certs [21 0 R] >>")
 	obj(21, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(baseCertDG), baseCertDG))
 	id := u.id
@@ -64,13 +75,17 @@ func (u upd) build(t *testing.T, base []byte) (all []byte, signedEnd int) {
 	if u.noSelf {
 		nums = nums[:3]
 	}
-	off[22] = xr
-	var rows []byte
-	row := func(typ byte, a int) { rows = append(rows, typ, byte(a>>24), byte(a>>16), byte(a>>8), byte(a)) }
 	index := "11 1 20 3"
 	if u.noSelf {
 		index = "11 1 20 2"
 	}
+	if u.extraObj != "" {
+		nums = append([]int{u.extraNum}, nums...)
+		index = fmt.Sprintf("%d 1 ", u.extraNum) + index
+	}
+	off[22] = xr
+	var rows []byte
+	row := func(typ byte, a int) { rows = append(rows, typ, byte(a>>24), byte(a>>16), byte(a>>8), byte(a)) }
 	for _, n := range nums {
 		row(1, off[n])
 	}

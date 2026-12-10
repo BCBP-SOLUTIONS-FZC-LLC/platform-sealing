@@ -48,30 +48,7 @@ func TestPDF_EUDSSOutput(t *testing.T) {
 				t.Errorf("DSS: %d certs, %d OCSP, %d CRL, VRI %q", len(dss.Certs), len(dss.OCSPs), len(dss.CRLs), dss.VRIKey)
 			}
 
-			// VerifyPDF against the harness PKI, with no network.
-			pemBytes := fixture(t, "eudss-augmented-"+kind+"-pki.pem")
-			var certs []*x509.Certificate
-			for b, rest := pem.Decode(pemBytes); b != nil; b, rest = pem.Decode(rest) {
-				c, err := x509.ParseCertificate(b.Bytes)
-				if err != nil {
-					t.Fatal(err)
-				}
-				certs = append(certs, c)
-			}
-			root, leaf := certs[0], certs[1]
-			roots, sealInt, tsaInt := x509.NewCertPool(), x509.NewCertPool(), x509.NewCertPool()
-			roots.AddCert(root)
-			sealInt.AddCert(certs[2])
-			tsaInt.AddCert(certs[3])
-			signing := &trust.Bundle{Roots: roots, Intermediates: sealInt}
-			tsa := &trust.Bundle{Roots: roots, Intermediates: tsaInt}
-			v, err := pades.NewVerifier(staticKey{leaf.PublicKey}, pades.VerifyOptions{
-				TSA:           map[seal.TSAProfile]seal.TSATrust{seal.TSAPlatform: {Bundle: tsa, PolicyOIDs: []string{"1.3.6.1.4.1.99999.1"}}},
-				SigningBundle: signing,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
+			v := eudssVerifier(t, kind)
 			res, err := v.VerifyPDF(context.Background(), uuid.Nil, 1, raw)
 			if err != nil {
 				t.Fatalf("VerifyPDF on EU DSS output: %v", err)
@@ -81,4 +58,34 @@ func TestPDF_EUDSSOutput(t *testing.T) {
 			}
 		})
 	}
+}
+
+// eudssVerifier verifies the committed EU DSS output of kind ("classic" or
+// "objstm") against the harness PKI saved with it: no network.
+func eudssVerifier(t *testing.T, kind string, opts ...pades.Option) *pades.Verifier {
+	t.Helper()
+	var certs []*x509.Certificate
+	pemBytes := fixture(t, "eudss-augmented-"+kind+"-pki.pem")
+	for b, rest := pem.Decode(pemBytes); b != nil; b, rest = pem.Decode(rest) {
+		c, err := x509.ParseCertificate(b.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		certs = append(certs, c)
+	}
+	root, leaf := certs[0], certs[1]
+	roots, sealInt, tsaInt := x509.NewCertPool(), x509.NewCertPool(), x509.NewCertPool()
+	roots.AddCert(root)
+	sealInt.AddCert(certs[2])
+	tsaInt.AddCert(certs[3])
+	signing := &trust.Bundle{Roots: roots, Intermediates: sealInt}
+	tsa := &trust.Bundle{Roots: roots, Intermediates: tsaInt}
+	v, err := pades.NewVerifier(staticKey{leaf.PublicKey}, pades.VerifyOptions{
+		TSA:           map[seal.TSAProfile]seal.TSATrust{seal.TSAPlatform: {Bundle: tsa, PolicyOIDs: []string{"1.3.6.1.4.1.99999.1"}}},
+		SigningBundle: signing,
+	}, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
 }

@@ -53,8 +53,15 @@ func newBT(t testing.TB) *bt { t.Helper(); return newSigned(t, pdfsign.PAdES_B_T
 // newSigned signs with the given format; B-T carries a signature timestamp.
 func newSigned(t testing.TB, format pdfsign.Format) *bt {
 	t.Helper()
+	return newSignedWith(t, format, sealtest.TSAFaults{})
+}
+
+// newSignedWith is newSigned with the fake TSA misbehaving from the first call.
+func newSignedWith(t testing.TB, format pdfsign.Format, tsaFaults sealtest.TSAFaults) *bt {
+	t.Helper()
 	ca := sealtest.NewCA(t)
 	f := &bt{ca: ca, rev: sealtest.NewRevocation(t, ca), tsa: sealtest.NewTSA(t, ca), aug: sealtest.NewAugmenter(t, ca)}
+	f.tsa.SetFaults(tsaFaults)
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)

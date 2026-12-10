@@ -285,7 +285,7 @@ func (r recordingKey) PublicKey(_ context.Context, _ uuid.UUID, v int) (crypto.P
 
 // §8.6 step 3: a B-T PDF is accepted only with AcceptBT, which then runs the
 // chain and token checks alone.
-func TestPades_VerifyPDF_AcceptBT(t *testing.T) {
+func TestVerifyPDF_BTRefusedUnlessAccepted(t *testing.T) {
 	t.Parallel()
 	s := newSealed(t, sealtest.AugmenterFaults{})
 	v := s.verifier(t, func(o *pades.VerifyOptions) { o.AcceptBT = true }, nil)
