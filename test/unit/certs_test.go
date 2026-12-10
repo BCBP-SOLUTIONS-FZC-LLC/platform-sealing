@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"math/big"
 	"os"
@@ -100,4 +101,64 @@ func writeFile(t *testing.T, name string, data ...[]byte) string {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// ekuMode selects how a TSA certificate carries its extended key usage.
+type ekuMode int
+
+const (
+	ekuCritical           ekuMode = iota // critical, timeStamping only (RFC 3161 §2.3)
+	ekuNonCritical                       // timeStamping, not critical
+	ekuCriticalPlusServer                // critical, timeStamping and serverAuth
+	ekuNone                              // no EKU extension
+)
+
+var (
+	oidKPTimeStamping = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 3, 8}
+	oidKPServerAuth   = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 3, 1}
+)
+
+// newTSALeaf issues a TSA signing certificate under parent. notBefore and
+// notAfter of zero mean "valid from an hour ago for a day".
+func newTSALeaf(t *testing.T, parent *testCert, cn string, mode ekuMode, notBefore, notAfter time.Time) *testCert {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if notBefore.IsZero() {
+		notBefore = time.Now().Add(-time.Hour)
+	}
+	if notAfter.IsZero() {
+		notAfter = time.Now().Add(24 * time.Hour)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1000 + testSerial.Add(1)), Subject: pkix.Name{CommonName: cn},
+		NotBefore: notBefore, NotAfter: notAfter,
+		KeyUsage: x509.KeyUsageDigitalSignature,
+	}
+	switch mode {
+	case ekuCritical, ekuCriticalPlusServer:
+		oids := []asn1.ObjectIdentifier{oidKPTimeStamping}
+		if mode == ekuCriticalPlusServer {
+			oids = append(oids, oidKPServerAuth)
+		}
+		v, err := asn1.Marshal(oids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl.ExtraExtensions = []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 5, 29, 37}, Critical: true, Value: v}}
+	case ekuNonCritical:
+		tmpl.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageTimeStamping}
+	case ekuNone:
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent.cert, &key.PublicKey, parent.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &testCert{cert: c, key: key, pem: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})}
 }
