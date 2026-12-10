@@ -37,10 +37,20 @@ type bt struct {
 	pdf  []byte
 }
 
-func newBT(t *testing.T) *bt { t.Helper(); return newSigned(t, pdfsign.PAdES_B_T) }
+// newKeyLeaf returns a fresh P-256 key and a sealing certificate for it.
+func newKeyLeaf(t testing.TB, ca *sealtest.CA) (*ecdsa.PrivateKey, *sealtest.Cert) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key, ca.IssueSealingLeaf(t, &key.PublicKey, sealtest.LeafOptions{})
+}
+
+func newBT(t testing.TB) *bt { t.Helper(); return newSigned(t, pdfsign.PAdES_B_T) }
 
 // newSigned signs with the given format; B-T carries a signature timestamp.
-func newSigned(t *testing.T, format pdfsign.Format) *bt {
+func newSigned(t testing.TB, format pdfsign.Format) *bt {
 	t.Helper()
 	ca := sealtest.NewCA(t)
 	f := &bt{ca: ca, rev: sealtest.NewRevocation(t, ca), tsa: sealtest.NewTSA(t, ca), aug: sealtest.NewAugmenter(t, ca)}
@@ -67,7 +77,7 @@ func newSigned(t *testing.T, format pdfsign.Format) *bt {
 }
 
 // extend posts pdf to the augmenter and returns status, body and content type.
-func extend(t *testing.T, url string, pdf []byte) (int, []byte, string) {
+func extend(t testing.TB, url string, pdf []byte) (int, []byte, string) {
 	t.Helper()
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, url, bytes.NewReader(pdf))
 	req.Header.Set("Content-Type", "application/pdf")
@@ -80,7 +90,7 @@ func extend(t *testing.T, url string, pdf []byte) (int, []byte, string) {
 	return resp.StatusCode, b, resp.Header.Get("Content-Type")
 }
 
-func refusalOf(t *testing.T, body []byte) (code, chain string) {
+func refusalOf(t testing.TB, body []byte) (code, chain string) {
 	t.Helper()
 	var e struct{ Code, Chain, Message string }
 	if err := json.Unmarshal(body, &e); err != nil {

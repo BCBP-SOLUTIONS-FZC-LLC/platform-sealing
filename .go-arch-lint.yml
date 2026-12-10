@@ -21,6 +21,7 @@ vendors:
   uuid:        { in: github.com/google/uuid }
   jcs:         { in: github.com/gowebpki/jcs }
   pdfsign:     { in: github.com/digitorus/pdfsign/** }
+  pdflib:      { in: github.com/digitorus/pdf }
   pkcs7:       { in: github.com/digitorus/pkcs7 }
   timestamp:   { in: github.com/digitorus/timestamp }
   xsync:       { in: golang.org/x/sync/** }
@@ -78,7 +79,7 @@ deps:
     canUse: [gincommon]
   ad-pdf:
     mayDependOn: [pkg-sealerr, pkg-trust, core-verify, ad-metrics]
-    canUse: [pdfsign, pkcs7, timestamp, xcrypto, gincommon]
+    canUse: [pdfsign, pdflib, pkcs7, timestamp, xcrypto, gincommon]
   ad-metrics:
     mayDependOn: [obsregistry]
     canUse: [gincommon]
