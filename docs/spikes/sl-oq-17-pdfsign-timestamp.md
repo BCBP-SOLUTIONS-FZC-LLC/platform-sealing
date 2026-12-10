@@ -32,9 +32,10 @@ Source read: `github.com/digitorus/pdfsign@v1.0.0` (the pin named in LLD §3.1; 
 - No run against a TSA. The nonce and timeout behaviour is from reading the source, not from a test. Phase 4's `sealtest.NewTSA` fault switches (wrong nonce, wrong imprint) will cover it.
 - The pin could not be compared with the Tender `go.mod` (not available).
 
-## Decision (user, accepted)
+## Decision (user, accepted; aligned with LLD rev 1.8 / SL-D-8)
 
-Keep `pdfsign`'s own RFC 3161 request over plain HTTPS. No mTLS, proxy or injected client on the PDF timestamp path. SL-OQ-17 is closed on this basis.
+Keep `pdfsign`'s own RFC 3161 request. The TSA is reached through Istio mTLS (SL-D-8): the library, and `pdfsign` inside it, send plain HTTP to the pod's own sidecar (`TSA_URL` is `http://.../api/v1/timestamp`, `TSA_MESH_MTLS` / `pades.Config.TSAMeshMTLS` allows it outside local environments). The sidecar provides mTLS and the TSA's `AuthorizationPolicy` provides caller authorization, whatever HTTP client `pdfsign` uses. So the "no injected `HTTPClient`" finding no longer matters for transport. SL-OQ-17 is closed on this basis.
 
-- **Assumption:** the Platform TSA is reachable over HTTPS from adopter namespaces without client-supplied transport settings. Platform to confirm (SL-OQ-1).
-- **Trigger to revisit:** if Platform later requires mTLS or a proxy on the TSA path, the PDF path moves to "sign, then attach the token from our own `tsa.Client`" as a new `Seal.Version`.
+- Earlier wording ("plain HTTPS, Platform to confirm") is superseded by SL-D-8.
+- **Remaining open from the spike:** nothing blocks. Deadline is honoured through `SignData.Context`; no retry on the PDF path; nonce is checked by `pdfsign`.
+- **Trigger to revisit:** if the TSA ever leaves the mesh and needs client-supplied transport settings, the PDF path moves to "sign, then attach the token from our own `tsa.Client`" as a new `Seal.Version`.
