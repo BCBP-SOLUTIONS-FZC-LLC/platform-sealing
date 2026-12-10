@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Coverage gate (LLD §13.2): statement coverage of the merged profile must be
+# at least COVERAGE_THRESHOLD (default 95%) for each of pkg/... and
+# internal/core/... (measured together per group; a group with no statements
+# yet, as in the Phase 0 skeleton, passes). Do not lower it. Prints the total
+# for information.
+set -euo pipefail
+
+THRESHOLD="${COVERAGE_THRESHOLD:-95}"
+MOD=github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing
+PROFILE="${1:-coverage.out}"
+
+test -f "$PROFILE" || {
+  echo "::error file=${PROFILE},title=Coverage gate::${PROFILE} missing — run 'make test-ci' before the coverage gate"
+  exit 1
+}
+
+# pct <prefix>: statement coverage of every block whose file starts with prefix.
+pct() {
+  awk -v pfx="$1" 'NR > 1 {
+      split($1, a, ":"); f = a[1]
+      if (index(f, pfx) != 1) next
+      key = $1; n = $2 + 0; c = $3 + 0
+      if (!(key in stmts)) { stmts[key] = n }
+      if (c > 0) hit[key] = 1
+    }
+    END {
+      for (k in stmts) { total += stmts[k]; if (k in hit) covered += stmts[k] }
+      if (total == 0) { print "100.0"; exit }
+      printf "%.1f\n", 100 * covered / total
+    }' "$PROFILE"
+}
+
+total=$(go tool cover -func="$PROFILE" | tail -1 | awk '{print $3}' | tr -d '%')
+echo "Total coverage (internal/... and pkg/...): ${total}%"
+[ -n "${GITHUB_OUTPUT:-}" ] && echo "pct=${total}" >> "$GITHUB_OUTPUT"
+
+status=0
+for group in pkg/ internal/core/; do
+  p=$(pct "${MOD}/${group}")
+  ok=$(awk -v p="$p" -v t="$THRESHOLD" 'BEGIN { print (p+0 < t) ? "FAIL" : "OK" }')
+  printf '  %-20s %6s%%  %s\n' "$group" "$p" "$ok"
+  if [ "$ok" = "FAIL" ]; then
+    echo "::error file=${PROFILE},title=Coverage gate::${group} coverage is ${p}% — below ${THRESHOLD}%. Run 'make cover-func' to find the gaps."
+    status=1
+  fi
+done
+exit "$status"

@@ -1,0 +1,103 @@
+# go-arch-lint v3 — enforces LLD §3.2 (run by make lint / make arch-lint):
+#   - internal/core imports no adapter and no pkg/*;
+#   - internal/core imports only the standard library, jcs and the digitorus
+#     parse packages (vendor use is deny-by-default);
+#   - only internal/adapter/pdf imports digitorus/pdfsign;
+#   - observability only through platform-gincommon (no prometheus, otel or
+#     logging vendor is declared, so none can be imported); no database,
+#     outbox, broker or OpenBao SDK vendor is declared either (SL-D-3).
+# Network access by only transit/tsa/augment is checked by
+# scripts/check-network-imports.sh (net/http is standard library, which
+# go-arch-lint does not see).
+version: 3
+workdir: .
+allow:
+  depOnAnyVendor: false
+  deepScan: true
+exclude: [test, tools, scripts, docs, cmd]
+excludeFiles: ['.*_test\.go$']
+
+vendors:
+  uuid:        { in: github.com/google/uuid }
+  jcs:         { in: github.com/gowebpki/jcs }
+  pdfsign:     { in: github.com/digitorus/pdfsign/** }
+  pkcs7:       { in: github.com/digitorus/pkcs7 }
+  timestamp:   { in: github.com/digitorus/timestamp }
+  xsync:       { in: golang.org/x/sync/** }
+  xcrypto:     { in: golang.org/x/crypto/** }
+  gincommon:   { in: github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/** }
+
+components:
+  core-canonical: { in: internal/core/canonical }
+  core-digest:    { in: internal/core/digest }
+  core-verify:    { in: internal/core/verify }
+  ad-transit:     { in: internal/adapter/transit }
+  ad-tsa:         { in: internal/adapter/tsa }
+  ad-augment:     { in: internal/adapter/augment }
+  ad-pdf:         { in: internal/adapter/pdf }
+  ad-metrics:     { in: internal/adapter/metrics }
+  obsregistry:    { in: internal/obsregistry }
+  pkg-sealing:    { in: pkg/sealing }
+  pkg-seal:       { in: pkg/seal }
+  pkg-pades:      { in: pkg/pades }
+  pkg-transit:    { in: pkg/transit }
+  pkg-tsa:        { in: pkg/tsa }
+  pkg-augment:    { in: pkg/augment }
+  pkg-trust:      { in: pkg/trust }
+  pkg-sealerr:    { in: pkg/sealerr }
+  pkg-config:     { in: pkg/config }
+  pkg-sealtest:   { in: pkg/sealtest }
+
+commonComponents:
+  - pkg-sealerr
+  - pkg-trust
+  - core-digest
+  - core-canonical
+
+commonVendors:
+  - uuid
+
+deps:
+  core-verify:
+    mayDependOn: [core-digest, core-canonical]
+    canUse: [jcs, pkcs7, timestamp]
+  core-canonical:
+    canUse: [jcs]
+  ad-transit:
+    mayDependOn: [ad-metrics]
+    canUse: [xsync, gincommon]
+  ad-tsa:
+    mayDependOn: [core-verify, ad-metrics]
+    canUse: [timestamp, pkcs7, gincommon]
+  ad-augment:
+    mayDependOn: [ad-metrics]
+    canUse: [gincommon]
+  ad-pdf:
+    mayDependOn: [core-verify, ad-metrics]
+    canUse: [pdfsign, pkcs7, timestamp, xcrypto, gincommon]
+  ad-metrics:
+    mayDependOn: [obsregistry]
+    canUse: [gincommon]
+  pkg-sealing:
+    mayDependOn: [ad-metrics, obsregistry]
+    canUse: [gincommon]
+  pkg-seal:
+    mayDependOn: [core-verify, ad-metrics]
+    canUse: [gincommon]
+  pkg-pades:
+    mayDependOn: [pkg-seal, core-verify, ad-pdf, ad-metrics]
+    canUse: [gincommon, xcrypto]
+  pkg-transit:
+    mayDependOn: [pkg-seal, ad-transit]
+    canUse: [gincommon]
+  pkg-tsa:
+    mayDependOn: [pkg-seal, ad-tsa]
+    canUse: [gincommon]
+  pkg-augment:
+    mayDependOn: [ad-augment]
+    canUse: [gincommon]
+  pkg-config:
+    mayDependOn: [pkg-transit, pkg-tsa, pkg-augment, pkg-pades, pkg-trust]
+  pkg-sealtest:
+    mayDependOn: [pkg-seal, pkg-pades, pkg-trust, pkg-transit, pkg-tsa]
+    canUse: [pdfsign, pkcs7, timestamp, xcrypto]

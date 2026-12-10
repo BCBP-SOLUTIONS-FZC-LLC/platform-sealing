@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Local commit gates: tidy, format, lint and diagram sync, as CI's quality job.
+# Install with `make setup`; bypass once with `git commit --no-verify`.
+set -euo pipefail
+make tidy
+if ! git diff --quiet -- go.mod go.sum test/go.mod test/go.sum tools/go.mod tools/go.sum; then
+  echo "[pre-commit] 'make tidy' changed a go.mod/go.sum: review and stage them, then commit again." >&2
+  exit 1
+fi
+make fmt-check
+make lint
+make docs-check
