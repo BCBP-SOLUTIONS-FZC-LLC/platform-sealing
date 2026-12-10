@@ -48,9 +48,11 @@ components:
   pkg-config:     { in: pkg/config }
   pkg-sealtest:   { in: pkg/sealtest }
 
+# internal/core imports no pkg/* (LLD §3.2), so pkg/sealerr and pkg/trust are
+# not common components. They import only the standard library, and adapters
+# and pkg/* list them explicitly (LLD delta: adapters need the error kinds and
+# trust.Bundle, which §3.2 places in pkg/).
 commonComponents:
-  - pkg-sealerr
-  - pkg-trust
   - core-digest
   - core-canonical
 
@@ -58,43 +60,45 @@ commonVendors:
   - uuid
 
 deps:
+  pkg-trust:
+    mayDependOn: [pkg-sealerr]
   core-verify:
     mayDependOn: [core-digest, core-canonical]
     canUse: [jcs, pkcs7, timestamp]
   core-canonical:
     canUse: [jcs]
   ad-transit:
-    mayDependOn: [ad-metrics]
+    mayDependOn: [pkg-sealerr, pkg-trust, ad-metrics]
     canUse: [xsync, gincommon]
   ad-tsa:
-    mayDependOn: [core-verify, ad-metrics]
+    mayDependOn: [pkg-sealerr, pkg-trust, core-verify, ad-metrics]
     canUse: [timestamp, pkcs7, gincommon]
   ad-augment:
-    mayDependOn: [ad-metrics]
+    mayDependOn: [pkg-sealerr, pkg-trust, ad-metrics]
     canUse: [gincommon]
   ad-pdf:
-    mayDependOn: [core-verify, ad-metrics]
+    mayDependOn: [pkg-sealerr, pkg-trust, core-verify, ad-metrics]
     canUse: [pdfsign, pkcs7, timestamp, xcrypto, gincommon]
   ad-metrics:
     mayDependOn: [obsregistry]
     canUse: [gincommon]
   pkg-sealing:
-    mayDependOn: [ad-metrics, obsregistry]
+    mayDependOn: [pkg-sealerr, ad-metrics, obsregistry]
     canUse: [gincommon]
   pkg-seal:
-    mayDependOn: [core-verify, ad-metrics]
+    mayDependOn: [pkg-sealerr, pkg-trust, core-verify, ad-metrics]
     canUse: [gincommon]
   pkg-pades:
-    mayDependOn: [pkg-seal, core-verify, ad-pdf, ad-metrics]
+    mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, core-verify, ad-pdf, ad-metrics]
     canUse: [gincommon, xcrypto]
   pkg-transit:
-    mayDependOn: [pkg-seal, ad-transit]
+    mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, ad-transit]
     canUse: [gincommon]
   pkg-tsa:
-    mayDependOn: [pkg-seal, ad-tsa]
+    mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, ad-tsa]
     canUse: [gincommon]
   pkg-augment:
-    mayDependOn: [ad-augment]
+    mayDependOn: [pkg-sealerr, ad-augment]
     canUse: [gincommon]
   pkg-config:
     mayDependOn: [pkg-transit, pkg-tsa, pkg-augment, pkg-pades, pkg-trust]
