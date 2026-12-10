@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/metrics"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealerr"
 )
 
@@ -43,7 +44,9 @@ type refusal struct {
 // ErrRevocationUnavailable, bad_input or anything unrecognised →
 // ErrSealingUnavailable/augment_invalid, unreachable or 5xx after the retries →
 // ErrRevocationUnavailable/augmenter_unavailable. A 4xx is never retried.
-func (c *Client) Extend(ctx context.Context, pdf []byte) ([]byte, error) {
+func (c *Client) Extend(ctx context.Context, pdf []byte) (result []byte, err error) {
+	ctx, done := metrics.Dependency(ctx, "augmenter", "extend")
+	defer func() { done(err) }()
 	if int64(len(pdf)) > c.MaxBytes {
 		return nil, sealerr.New(sealerr.ErrInvalidInput, sealerr.ReasonInvalidInput,
 			fmt.Errorf("augment: PDF is %d bytes, over the %d limit", len(pdf), c.MaxBytes))

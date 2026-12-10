@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/metrics"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/digest"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/verify"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealerr"
@@ -78,7 +79,13 @@ func NewVerifier(k PublicKeySource, o VerifyOptions, opts ...Option) (*Verifier,
 //     timestamping EKU and an accepted policy OID (token_untrusted).
 //
 // A failure is a *sealerr.VerifyError. The genTime skew rule is not applied.
-func (v *Verifier) Verify(ctx context.Context, tenant uuid.UUID, s Seal) error {
+func (v *Verifier) Verify(ctx context.Context, tenant uuid.UUID, s Seal) (err error) {
+	ctx, call := metrics.Start(ctx, "verify")
+	defer func() { call.End(err) }()
+	return v.verify(ctx, tenant, s)
+}
+
+func (v *Verifier) verify(ctx context.Context, tenant uuid.UUID, s Seal) error {
 	if s.Version != SealVersion {
 		return sealerr.New(sealerr.ErrInvalidInput, sealerr.ReasonInvalidInput, fmt.Errorf("seal: unknown seal version %d", s.Version))
 	}
@@ -113,7 +120,13 @@ func (v *Verifier) Verify(ctx context.Context, tenant uuid.UUID, s Seal) error {
 // whose serial and genTime equal a.Serial and a.At, and whose chain, EKU and
 // policy OID pass at the token's time (token_untrusted). It needs no key
 // source and no network.
-func (v *Verifier) VerifyAnchor(_ context.Context, digestBytes []byte, a Anchor) error {
+func (v *Verifier) VerifyAnchor(ctx context.Context, digestBytes []byte, a Anchor) (err error) {
+	_, call := metrics.Start(ctx, "verify_anchor")
+	defer func() { call.End(err) }()
+	return v.verifyAnchor(digestBytes, a)
+}
+
+func (v *Verifier) verifyAnchor(digestBytes []byte, a Anchor) error {
 	if len(digestBytes) != digest.Size {
 		return sealerr.New(sealerr.ErrInvalidInput, sealerr.ReasonInvalidInput, fmt.Errorf("seal: anchor digest must be %d bytes, got %d", digest.Size, len(digestBytes)))
 	}

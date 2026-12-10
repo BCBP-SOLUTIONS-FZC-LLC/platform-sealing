@@ -1,0 +1,193 @@
+// Package metrics holds the library's collectors, their fail-soft registration
+// and the spans of LLD §11.5. Everything goes through platform-gincommon.
+//
+// Without Init every call is a no-op: sealing works and nothing is exported
+// (§11.2).
+package metrics
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"time"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/obsregistry"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealerr"
+)
+
+// Version is reported by platform_library_info.
+const Version = "0.1.0-dev"
+
+// Warning says why a collector was disabled.
+type Warning struct {
+	Metric string
+	Err    error
+}
+
+// Constructors build collectors. Production uses the gincommon ones; tests
+// supply their own, because gincommon refuses unratified platform_* names.
+type Constructors struct {
+	Counter   func(name, help string, labels ...string) (*gincommon.CounterVec, error)
+	Gauge     func(name, help string, labels ...string) (*gincommon.GaugeVec, error)
+	Histogram func(name, help string, labels ...string) (*gincommon.HistogramVec, error)
+	// Shared build registry metrics (platform_dependency_request_seconds, ...).
+	SharedHistogram func(name string) (*gincommon.HistogramVec, error)
+	SharedGauge     func(name string) (*gincommon.GaugeVec, error)
+}
+
+// Default builds collectors on reg (nil means gincommon.MetricsRegisterer()).
+func Default(reg gincommon.Registerer) Constructors {
+	return Constructors{
+		Counter: func(n, h string, l ...string) (*gincommon.CounterVec, error) {
+			return gincommon.NewCounterVec(reg, n, h, l...)
+		},
+		Gauge: func(n, h string, l ...string) (*gincommon.GaugeVec, error) {
+			return gincommon.NewGaugeVec(reg, n, h, l...)
+		},
+		Histogram: func(n, h string, l ...string) (*gincommon.HistogramVec, error) {
+			return gincommon.NewHistogramVec(reg, n, h, nil, l...)
+		},
+		SharedHistogram: func(n string) (*gincommon.HistogramVec, error) { return gincommon.NewSharedHistogramVec(reg, n) },
+		SharedGauge:     func(n string) (*gincommon.GaugeVec, error) { return gincommon.NewSharedGaugeVec(reg, n) },
+	}
+}
+
+type set struct {
+	ops    *gincommon.CounterVec
+	durH   *gincommon.HistogramVec
+	cacheG *gincommon.GaugeVec
+	dep    *gincommon.HistogramVec
+	tracer gincommon.Tracer
+}
+
+var active atomic.Pointer[set]
+
+// Replace installs s (nil disables everything) and returns the previous set.
+func replace(s *set) *set { return active.Swap(s) }
+
+// Reset disables every collector; tests use it to restore process state.
+func Reset() { replace(nil) }
+
+// Init builds the collectors with c and makes them the active set. A collector
+// that cannot be built is disabled and returned as a warning; Init never fails.
+func Init(c Constructors) []Warning {
+	s := &set{tracer: gincommon.NewTracer("platform-sealing")}
+	var ws []Warning
+	warn := func(name string, err error) {
+		if err != nil {
+			ws = append(ws, Warning{Metric: name, Err: err})
+		}
+	}
+	e := obsregistry.Entries
+	var err error
+	s.ops, err = c.Counter(e[0].Name, e[0].Help, e[0].Labels...)
+	warn(e[0].Name, err)
+	s.durH, err = c.Histogram(e[1].Name, e[1].Help, e[1].Labels...)
+	warn(e[1].Name, err)
+	s.cacheG, err = c.Gauge(e[2].Name, e[2].Help)
+	warn(e[2].Name, err)
+	s.dep, err = c.SharedHistogram("platform_dependency_request_seconds")
+	warn("platform_dependency_request_seconds", err)
+	if info, err := c.SharedGauge("platform_library_info"); err != nil {
+		warn("platform_library_info", err)
+	} else if info != nil {
+		info.WithLabelValues("platform-sealing", Version).Set(1)
+	}
+	replace(s)
+	return ws
+}
+
+// Call is one public operation in flight.
+type Call struct {
+	s     *set
+	op    string
+	start time.Time
+	span  gincommon.Span
+	ctx   context.Context
+}
+
+// Start begins operation op (one of obsregistry.OperationValues): a span
+// `sealing.<op>` and a timer. The returned context carries the span.
+func Start(ctx context.Context, op string) (context.Context, *Call) {
+	s := active.Load()
+	if s == nil {
+		return ctx, &Call{}
+	}
+	ctx, span := s.tracer.Start(ctx, "sealing."+op)
+	return ctx, &Call{s: s, op: op, start: time.Now(), span: span, ctx: ctx}
+}
+
+// End records the outcome and duration and ends the span. err is the error the
+// operation returns, or nil.
+func (c *Call) End(err error) {
+	if c == nil || c.s == nil {
+		return
+	}
+	if c.s.ops != nil {
+		outcome, reason := "ok", ""
+		if err != nil {
+			outcome, reason = "error", Reason(err)
+		}
+		c.s.ops.WithLabelValues(c.op, outcome, reason).Inc()
+	}
+	if c.s.durH != nil {
+		c.s.durH.WithLabelValues(c.op).Observe(time.Since(c.start).Seconds())
+	}
+	if err != nil {
+		gincommon.RecordSpanError(c.ctx, err, Reason(err))
+	}
+	c.span.End()
+}
+
+// Dependency records one call to an external dependency ("openbao", "tsa",
+// "augmenter") on platform_dependency_request_seconds and returns a child span
+// `sealing.<dependency>.<operation>` ended by the returned function.
+func Dependency(ctx context.Context, dependency, operation string) (context.Context, func(error)) {
+	s := active.Load()
+	if s == nil {
+		return ctx, func(error) {}
+	}
+	ctx, span := s.tracer.Start(ctx, "sealing."+dependency+"."+operation)
+	start := time.Now()
+	return ctx, func(err error) {
+		outcome := "ok"
+		if err != nil {
+			outcome = "error"
+			gincommon.RecordSpanError(ctx, err, Reason(err))
+		}
+		if s.dep != nil {
+			s.dep.WithLabelValues(dependency, operation, outcome).Observe(time.Since(start).Seconds())
+		}
+		span.End()
+	}
+}
+
+// SetChainCacheEntries sets platform_sealing_chain_cache_entries.
+func SetChainCacheEntries(n int) {
+	if s := active.Load(); s != nil && s.cacheG != nil {
+		s.cacheG.WithLabelValues().Set(float64(n))
+	}
+}
+
+// Reason maps an error to its bounded `reason` label (§11.2): the reason the
+// library set, canceled or timeout for a context error, and "unknown" for an
+// error outside the taxonomy.
+func Reason(err error) string {
+	var ve *sealerr.VerifyError
+	if errors.As(err, &ve) && ve.Reason != "" {
+		return ve.Reason
+	}
+	var se *sealerr.Error
+	if errors.As(err, &se) && se.Reason != "" {
+		return se.Reason
+	}
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return sealerr.ReasonTimeout
+	case errors.Is(err, context.Canceled):
+		return sealerr.ReasonCanceled
+	}
+	return "unknown"
+}

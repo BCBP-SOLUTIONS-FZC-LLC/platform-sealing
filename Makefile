@@ -113,10 +113,15 @@ docs-check:
 	bash scripts/docs-check.sh
 
 # metrics-lint: collectors vs registry entry; generated metric-registry.md
-# up to date (LLD §11.3). Stub until Phase 5.
+# up to date (LLD §11.3).
 .PHONY: metrics-lint
 metrics-lint:
 	bash scripts/metrics-lint.sh
+
+# metrics-doc: regenerate docs/observability/metric-registry.md.
+.PHONY: metrics-doc
+metrics-doc:
+	cd test && UPDATE_DOCS=1 $(GO) test -count=1 -run 'TestMetricsLint_GeneratedDocIsCurrent' ./unit/
 
 # -----------------------------
 # TESTS (LLD §13.2 "Tests", §14)

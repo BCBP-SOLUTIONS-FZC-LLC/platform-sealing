@@ -81,7 +81,7 @@ deps:
     mayDependOn: [pkg-sealerr, pkg-trust, core-verify, ad-metrics]
     canUse: [pdfsign, pdflib, pkcs7, timestamp, xcrypto, gincommon]
   ad-metrics:
-    mayDependOn: [obsregistry]
+    mayDependOn: [obsregistry, pkg-sealerr]
     canUse: [gincommon]
   pkg-sealing:
     mayDependOn: [pkg-sealerr, ad-metrics, obsregistry]

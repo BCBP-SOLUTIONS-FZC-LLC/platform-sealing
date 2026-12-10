@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/metrics"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/pdf"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/verify"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/seal"
@@ -123,6 +124,12 @@ func bad(reason string, err error) error { return &sealerr.VerifyError{Reason: r
 // Every failure is a *sealerr.VerifyError except an unparsable or oversized
 // PDF.
 func (v *Verifier) VerifyPDF(ctx context.Context, tenant uuid.UUID, keyVersion int, in []byte) (res VerifyResult, err error) {
+	ctx, call := metrics.Start(ctx, "verify_pdf")
+	defer func() { call.End(err) }()
+	return v.verifyPDF(ctx, tenant, keyVersion, in)
+}
+
+func (v *Verifier) verifyPDF(ctx context.Context, tenant uuid.UUID, keyVersion int, in []byte) (res VerifyResult, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			res, err = VerifyResult{}, invalid(fmt.Errorf("pades: parser panic: %v", r))

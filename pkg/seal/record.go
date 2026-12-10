@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/metrics"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/digest"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealerr"
 )
@@ -45,7 +46,13 @@ func NewRecordSealer(s Signer, t Stamper, opts ...Option) (*RecordSealer, error)
 // Any failure returns an error and the zero Seal (SL-INV-2): a record is
 // either signed and timestamped or not sealed at all, and the adopter must
 // write nothing.
-func (r *RecordSealer) Record(ctx context.Context, tenant uuid.UUID, v any) (Seal, error) {
+func (r *RecordSealer) Record(ctx context.Context, tenant uuid.UUID, v any) (s Seal, err error) {
+	ctx, call := metrics.Start(ctx, "record")
+	defer func() { call.End(err) }()
+	return r.record(ctx, tenant, v)
+}
+
+func (r *RecordSealer) record(ctx context.Context, tenant uuid.UUID, v any) (Seal, error) {
 	canonical, err := Canonical(v)
 	if err != nil {
 		return Seal{}, err
