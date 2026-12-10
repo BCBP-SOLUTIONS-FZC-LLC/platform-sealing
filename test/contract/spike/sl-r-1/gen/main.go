@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -20,6 +21,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/digitorus/pdfsign"
 	"github.com/digitorus/pdfsign/sign"
 	"github.com/digitorus/timestamp"
 	"golang.org/x/crypto/ocsp"
@@ -161,6 +163,24 @@ func main() {
 	go func() { check(http.ListenAndServe(":"+port, mux)) }()
 	time.Sleep(300 * time.Millisecond)
 
+	if len(os.Args) > 3 && os.Args[3] == "fluent" {
+		// The API the library wraps (LLD rev 1.10, delta #25): PAdES-B-T, nonce checked.
+		in, err := os.Open(os.Args[2])
+		check(err)
+		st, err := in.Stat()
+		check(err)
+		doc, err := pdfsign.Open(in, st.Size())
+		check(err)
+		doc.Sign(sealLeaf.key, sealLeaf.cert, sealInt.cert).Format(pdfsign.PAdES_B_T).
+			SignerName("tenant-opaque-id").Location("dept-opaque-id").Reason("approved").Contact(`{"role":"2"}`).
+			Timestamp("http://localhost:" + port + "/tsa")
+		var buf bytes.Buffer
+		_, err = doc.Write(&buf)
+		check(err)
+		check(os.WriteFile(filepath.Join(out, "bt.pdf"), buf.Bytes(), 0o644))
+		fmt.Println("READY")
+		select {}
+	}
 	// B-T PDF through pdfsign (ETSI CAdES detached + TSA url).
 	err := sign.SignFile(os.Args[2], filepath.Join(out, "bt.pdf"), sign.SignData{
 		Signature: sign.SignDataSignature{CertType: sign.ApprovalSignature, DocMDPPerm: sign.AllowFillingExistingFormFieldsAndSignaturesPerms,

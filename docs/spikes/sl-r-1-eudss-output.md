@@ -1,6 +1,6 @@
 # Spike SL-R-1: what stock EU DSS appends for B-LT
 
-Closes the observation part of SL-R-1 (LLD §16.4) for the **checker allowlist of §7.5.2 / §7.5.4**. Status: **provisional**, because the B-T input came from `pdfsign` v1.0.0 and a throwaway test CA, not from the Tender Service. Re-run with Tender output (Phase 2, step 2 of the prompt) before the checker is treated as final.
+Closes the observation part of SL-R-1 (LLD §16.4) for the **checker allowlist of §7.5.2 / §7.5.4**. Status: **closed 2026-12-11** by the second run below (both tender samples). The inputs are still `pdfsign` output on synthetic tender-shaped PDFs, not Tender Service output; repeat once that exists.
 
 ## Setup
 
@@ -45,6 +45,33 @@ Without `setIncludeVRIDictionary(true)` the same run writes the DSS with `/Certs
 
 ## Not covered
 
-- Tender-produced input (visible mark, `Contact` attributes, any `/ID`, object streams), PDF 2.0, inputs with xref streams.
+- Tender-produced input (visible mark, `Contact` attributes), PDF 2.0. Inputs with a visible mark appearance stream or a form are not in the samples.
 - Multiple signatures, the `revoked` and `evidence_unavailable` refusal codes of the augmenter's own API (that is the augmenter's wrapper, not stock DSS).
 - OCSP over GET, delegated responder certificates, SHA-1 responses.
+
+## Second run: the two tender samples (2026-12-11)
+
+Same harness and settings; `gen` gained a `fluent` argument that signs with `pdfsign`'s fluent API (`Format(PAdES_B_T)`, the API rev 1.10 wraps) instead of the legacy `sign.SignFile`. `SealPDF` does not exist yet, so `pdfsign` stood in for it; the sealed-output checks of §8.2 step 9 are not part of this run. Inputs: `test/contract/testdata/tender-sample-classic.pdf` and `tender-sample-objstm.pdf`.
+
+| Aspect | classic input | object-stream input |
+|---|---|---|
+| B-T input (after `pdfsign`) | 35,046 bytes | 32,167 bytes |
+| Output | 39,724 bytes; input is a byte-identical prefix; update 4,678 bytes | 36,724 bytes; input is a byte-identical prefix; update 4,557 bytes |
+| Cross-reference of the update | classic table, `/Prev 34754` | **cross-reference stream** (`/Type /XRef`, `/W [1 2 0]`, `/Index [0 1 23 12]`, `FlateDecode`), `/Prev 31876`; lists itself (object 34) |
+| `/ObjStm` in the update | none | none |
+| Catalog | object 21 rewritten, `/DSS` added | object 23 rewritten, `/DSS` added (23 is the catalog `pdfsign` wrote uncompressed; the original one sat in an `/ObjStm`) |
+| Trailer / xref dictionary | `/Size 32`, `/Root`, `/Info 11 0 R`, `/Prev`, `/ID` | `/Size 35`, `/Root`, `/Info 12 0 R`, `/Prev`, `/ID`, plus the stream keys |
+| `/ID` | first element kept, **second replaced** (32 bytes) | same |
+| `/Info` | present, unchanged | **present although `pdfsign`'s update trailer omitted it**: EU DSS restored it from the original trailer; the checker compares against the value in force across `/Prev` |
+| DSS / VRI | 5 certs, 1 CRL, 2 OCSP; one VRI entry | same (5, 1, 2; one VRI entry) |
+| Streams | `/Length` only | `/Length` only |
+
+Consequences, all folded into LLD §7.5.2 and §7.5.4 rule 2:
+
+1. **`/ID`:** the earlier rule "unchanged if the input had one" was wrong. The first element is kept and the second replaced.
+2. **Cross-reference form:** EU DSS follows its input. The checker accepts a cross-reference stream update only on a cross-reference-stream signed revision, and refuses a mismatch, an `/ObjStm` and type 2 entries in the update.
+3. **`/Info`:** it may be absent from the last trailer of the signed revision, so the checker uses the value in force.
+4. The OCSP responses carry `producedAt` truncated to the minute, up to 59 s before the signature time. This is why rev 1.10 says `producedAt ≥ T − 60 s` (delta #31); the classic output failed `VerifyPDF` with `producedAt ≥ T` until the verifier used the slack.
+5. Not exercised: a signed revision whose catalog stays inside an `/ObjStm` (`pdfsign` always rewrites it). The checker resolves that case; `TestPDF_CheckRevisions_XrefStreams` covers it with a hand-built update on the unsigned sample.
+
+Verified offline: `TestPDF_EUDSSOutput` runs `ReadSignature`, `CheckRevisions` and `pades.Verifier.VerifyPDF` over both outputs with the PKI in `eudss-augmented-*-pki.pem` (root, sealing leaf, both intermediates).

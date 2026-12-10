@@ -155,6 +155,8 @@ func TestPDF_LongTerm_Evidence(t *testing.T) {
 	}{
 		{"delegated OCSP responder", sealtest.AugmenterFaults{}, &sealtest.RevocationFaults{Delegated: true}, ""},
 		{"no evidence in the DSS", sealtest.AugmenterFaults{OmitEvidence: true}, nil, sealerr.ReasonRevocationMissing},
+		{"OCSP produced 30 s before T (inside the 60 s slack)", sealtest.AugmenterFaults{}, &sealtest.RevocationFaults{ProducedAtOffset: -30 * time.Second}, ""},
+		{"OCSP produced 90 s before T", sealtest.AugmenterFaults{}, &sealtest.RevocationFaults{ProducedAtOffset: -90 * time.Second}, sealerr.ReasonRevocationMissing},
 		{"OCSP produced before T", sealtest.AugmenterFaults{}, &sealtest.RevocationFaults{ProducedAtOffset: -time.Hour}, sealerr.ReasonRevocationMissing},
 		{"OCSP signed with SHA-1", sealtest.AugmenterFaults{}, &sealtest.RevocationFaults{SHA1Signed: true}, sealerr.ReasonRevocationMissing},
 		{"Root CRL no longer current", sealtest.AugmenterFaults{}, &sealtest.RevocationFaults{CRLStale: true}, sealerr.ReasonRevocationMissing},

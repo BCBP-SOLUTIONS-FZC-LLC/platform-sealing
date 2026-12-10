@@ -122,7 +122,7 @@ func (lt LongTerm) evidenceFor(cert, issuer *x509.Certificate, leaf bool) error 
 		if r.Certificate != nil && !validResponder(r.Certificate, r.ProducedAt) {
 			continue
 		}
-		if r.ProducedAt.Before(lt.T) || r.ProducedAt.Before(cert.NotBefore) || r.ProducedAt.After(cert.NotAfter) {
+		if r.ProducedAt.Before(lt.T.Add(-ocspSlack)) || r.ProducedAt.Before(cert.NotBefore) || r.ProducedAt.After(cert.NotAfter) {
 			continue
 		}
 		switch r.Status {
@@ -184,6 +184,10 @@ func validResponder(c *x509.Certificate, at time.Time) bool {
 
 // sha1Signed reports the weak signature algorithms evidence must not use
 // (§7.5.3 rule 5): SHA-1, and MD2 and MD5, which are weaker still.
+// ocspSlack is how far before T a response's producedAt may lie (LLD §7.5.1
+// rule 1, delta #31): EU DSS's responder truncates producedAt to the minute.
+const ocspSlack = 60 * time.Second
+
 func sha1Signed(a x509.SignatureAlgorithm) bool {
 	return a == x509.SHA1WithRSA || a == x509.ECDSAWithSHA1 || a == x509.DSAWithSHA1 ||
 		a == x509.MD2WithRSA || a == x509.MD5WithRSA

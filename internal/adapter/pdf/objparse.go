@@ -365,19 +365,22 @@ func equal(a, b *node) bool {
 // --- classic cross-reference tables ---
 
 type xrefTable struct {
-	entries map[int]int // object number -> offset, in-use entries only
-	trailer *node
+	entries map[int]int  // object number -> offset, in-use entries only
+	comp    map[int]cref // objects inside object streams (xref streams only)
+	trailer *node        // the trailer dictionary, or the xref stream's own
+	stream  bool         // read from a cross-reference stream
+	num     int          // the xref stream's object number
 }
 
-// readXref parses the classic table at off (the "xref" keyword) and its
-// trailer. It refuses cross-reference streams.
+// readXref parses the cross-reference section at off: a classic table (the
+// "xref" keyword) with its trailer, or a cross-reference stream object.
 func readXref(b []byte, off int) (*xrefTable, error) {
 	if off < 0 || off >= len(b) {
 		return nil, fmt.Errorf("%w: xref offset %d out of range", ErrSyntax, off)
 	}
 	p := &parser{b: b, i: off}
 	if !p.keyword("xref") {
-		return nil, fmt.Errorf("%w: no classic xref table at %d (xref streams are not supported)", ErrSyntax, off)
+		return readXrefStream(b, off)
 	}
 	x := &xrefTable{entries: map[int]int{}}
 	for {
@@ -427,33 +430,61 @@ func lastStartxref(b []byte) (xrefOff int, at int, err error) {
 
 // resolve follows /Prev chains of classic tables and returns, for each
 // object, its latest offset, plus the newest trailer.
-func resolve(b []byte, off int) (map[int]int, *node, error) {
-	all := map[int]int{}
-	var newest *node
+// chain is the merged cross-reference data of a revision and the ones before.
+type chain struct {
+	offs    map[int]int  // in-use objects at a file offset
+	comp    map[int]cref // in-use objects inside object streams
+	trailer *node        // the newest trailer (or xref stream dictionary)
+	stream  bool         // the newest section is a cross-reference stream
+	// inherited holds /Info and /ID as a reader finds them: from the newest
+	// section that has the key, as an update's trailer may omit them.
+	inherited map[string]*node
+}
+
+// resolve follows /Prev from the section at off; the newest entry for an
+// object wins.
+func resolve(b []byte, off int) (*chain, error) {
+	c := &chain{offs: map[int]int{}, comp: map[int]cref{}, inherited: map[string]*node{}}
 	seen := map[int]bool{}
-	for {
+	for first := true; ; first = false {
 		if seen[off] {
-			return nil, nil, fmt.Errorf("%w: /Prev loop", ErrSyntax)
+			return nil, fmt.Errorf("%w: /Prev loop", ErrSyntax)
 		}
 		seen[off] = true
 		x, err := readXref(b, off)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		if newest == nil {
-			newest = x.trailer
+		if first {
+			c.trailer, c.stream = x.trailer, x.stream
+		}
+		for _, k := range []string{"Info", "ID"} {
+			if v := x.trailer.dict[k]; v != nil && c.inherited[k] == nil {
+				c.inherited[k] = v
+			}
 		}
 		for n, o := range x.entries {
-			if _, ok := all[n]; !ok {
-				all[n] = o
+			if _, ok := c.offs[n]; ok {
+				continue
+			}
+			if _, ok := c.comp[n]; !ok {
+				c.offs[n] = o
+			}
+		}
+		for n, r := range x.comp {
+			if _, ok := c.offs[n]; ok {
+				continue
+			}
+			if _, ok := c.comp[n]; !ok {
+				c.comp[n] = r
 			}
 		}
 		prev := x.trailer.dict["Prev"]
 		if prev == nil {
-			return all, newest, nil
+			return c, nil
 		}
 		if prev.k != kInt {
-			return nil, nil, fmt.Errorf("%w: /Prev", ErrSyntax)
+			return nil, fmt.Errorf("%w: /Prev", ErrSyntax)
 		}
 		off = prev.n
 	}

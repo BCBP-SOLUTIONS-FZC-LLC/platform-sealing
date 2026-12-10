@@ -1,0 +1,25 @@
+# tender-sample-objstm.pdf — object listing (qpdf --show-xref / --show-object=trailer)
+
+1/0: uncompressed; offset = 15
+2/0: compressed; stream = 1, index = 0
+3/0: compressed; stream = 1, index = 1
+4/0: compressed; stream = 1, index = 2
+5/0: compressed; stream = 1, index = 3
+6/0: compressed; stream = 1, index = 4
+7/0: compressed; stream = 1, index = 5
+8/0: compressed; stream = 1, index = 6
+9/0: compressed; stream = 1, index = 7
+10/0: compressed; stream = 1, index = 8
+11/0: compressed; stream = 1, index = 9
+12/0: compressed; stream = 1, index = 10
+13/0: compressed; stream = 1, index = 11
+14/0: uncompressed; offset = 679
+15/0: uncompressed; offset = 1656
+16/0: uncompressed; offset = 2081
+17/0: uncompressed; offset = 4339
+18/0: uncompressed; offset = 5247
+19/0: uncompressed; offset = 5908
+
+trailer:
+<< /DecodeParms << /Columns 4 /Predictor 12 >> /Filter /FlateDecode /ID [ <18277bbb565652893a6a262568acc735> <ae41ea04d60ff23635a8efc16b157997> ] /Info 12 0 R /Length 54 /Root 11 0 R /Size 20 /Type /XRef /W [ 1 2 1 ] >>
+

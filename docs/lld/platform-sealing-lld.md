@@ -7,7 +7,7 @@
 | Document type | Low-Level Design (LLD) |
 | Component | `platform-sealing` (shared Go library: sealing of records and PDFs with a per-tenant transit signing key, and RFC 3161 timestamping) |
 | Go module | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` (`go 1.26.0`, `toolchain go1.26.11`, as `platform-audit`). `v0.x` until two adopters run it in production (§13.1) |
-| Status | **Draft, rev 1.9 (2026-12-11). Not implemented.** This document specifies a library that does not exist yet. It is an extraction of code the Tender Service already runs (Appendix A) |
+| Status | **Draft, rev 1.10 (2026-12-11). Not implemented.** This document specifies a library that does not exist yet. It is an extraction of code the Tender Service already runs (Appendix A) |
 | Origin | Tender LLD §7.4.1 and open items §16.16 (key service) and §16.17 (timestamp service, item B8). Tender asked Platform and IAM who should own signing and timestamping. IAM answered on 2026-12-10: a shared library, not an IAM service (§1.2) |
 | Contract owners | Tender Service LLD §7.4.1, §16.16 and §16.17 define the first adopter's contract. The OpenBao transit mount, per-tenant keys, certificates and policies are Platform's (§2.2). This library implements those contracts and never redefines them. Where this LLD and the Tender LLD disagree on what the Tender Service needs, the Tender LLD wins and the gap is recorded in §16 |
 | Governing standard | Enterprise Platform Observability Standard ([`docs/observability/README.md`](../observability/README.md)) |
@@ -19,6 +19,7 @@
 
 | Rev | Date | Change |
 |---|---|---|
+| 1.10 | 2026-12-11 | Implementation delta #20–#31 and the SL-OQ-17 and SL-R-1 spikes folded in. **#25:** the library wraps `pdfsign`'s fluent API (`Format(PAdES_B_T)`, nonce checked); the byte-compat reference becomes the library's own output frozen at `v0.1.0` (Tender is in development, SL-P5). **SL-OQ-17 resolved** (spike plus SL-D-8). **#31:** OCSP freshness `producedAt ≥ T − 60 s`; CRLs for intermediates by validity window. **#28:** signed revisions with xref streams and object streams are supported; synthetic tender sample fixtures added. **SL-R-1 closed:** allowlist aligned with the observed EU DSS 6.5.1 output for classic and object-stream inputs; the second `/ID` element is replaced and the update follows the input's cross-reference form (§7.5.2). **#27:** DSS parsing in `internal/adapter/pdf`, rules in `internal/core/verify`; `digitorus/pdf` added. **#30:** §8.6.1 verification clarifications. **#20:** CMS signing-time check noted |
 | 1.9 | 2026-12-11 | Implementer's blocking question answered: verification options carry the policy OIDs with the bundle. `seal.TSATrust{Bundle, PolicyOIDs}`; `VerifyOptions.TSABundles` renamed `VerifyOptions.TSA map[TSAProfile]TSATrust` in `pkg/seal` and `pkg/pades`; accepted policy OIDs are a list (old OIDs stay verifiable); `TSA_PREVIOUS_POLICY_OIDS` added. SL-INV-1a, §5.4, §5.5, §8.4, §8.6, §8.7, §12, §17.2, §20.4 aligned |
 | 1.8 | 2026-12-11 | **SL-D-8 recorded** (§1.11): OpenBao over its own end-to-end HTTPS (servers outside the mesh, CA pinned by `OPENBAO_CA_FILE`); TSA through Istio mTLS with an `AuthorizationPolicy` (`TSA_MESH_MTLS`). §5.3, §5.5, §5.6, §6.2, §10.1, §12, §16 (SL-OQ-17), §17.2, §18.3 aligned |
 | 1.7 | 2026-12-11 | Augmenter transport aligned with Istio (augmenter LLD rev 0.3): `AUGMENTER_URL` is plain `http://` to the in-mesh service and Istio provides mTLS; `augment.Config.MeshMTLS` must be set to allow it outside local environments (§5.6a, §10.1) |
@@ -114,7 +115,7 @@ The decision, recorded in the Tender doc on 2026-12-10: signing and timestamping
 | SL-P2 | **Domain-neutral.** No tender, deliverable, approver or tenant-policy types. Tenant identity is an opaque id used to name a key |
 | SL-P3 | **Fail closed, write nothing.** A seal either returns complete, verified output or an error. There is no partial seal |
 | SL-P4 | **Ports and adapters.** `Signer`, `Stamper` and `ChainSource` are interfaces. OpenBao and the HTTP timestamp client are default adapters. Adopters and tests can substitute them |
-| SL-P5 | **Output compatibility.** Sealed bytes must verify the same way before and after an adopter moves to the library (§19.3) |
+| SL-P5 | **Output compatibility.** Sealed bytes must verify the same way across library versions. The byte-compat reference is the library's own output frozen at `v0.1.0`, not Tender's legacy output: the Tender Service is still in development, has no production evidence, and its legacy `pdfsign` path is deprecated (§19.3) |
 | SL-P6 | **No persistence, no events.** The caller stores the result and emits its own events through its own `platform-events` outbox (SL-D-3) |
 
 ### 1.4 Decision SL-D-1: RFC 3161 Timestamp Authority
@@ -219,7 +220,7 @@ Sealing keys are **ECDSA P-256** transit keys, signing SHA-256 digests, with ASN
 - OCSP responses are signed by the issuing CA or by a delegated responder certificate issued by it, with `id-kp-OCSPSigning` and `id-pkix-ocsp-nocheck`, and are never signed with SHA-1.
 - OCSP and CRL endpoints are a production dependency with the same availability target as the TSA. If they are down, no PDF can be sealed (§20.3).
 
-**Compatibility.** The signed revision (the bytes the signature covers, plus `/Contents`) is unchanged and stays byte-compatible with Tender's B-T output (SL-P5, SL-INV-7). The DSS revision is appended after it and is excluded from the byte-compat comparison (§14.3).
+**Compatibility.** The signed revision (the bytes the signature covers, plus `/Contents`) is unchanged by augmentation and stays byte-compatible with the library's own frozen B-T output (SL-P5, SL-INV-7). The DSS revision is appended after it and is excluded from the byte-compat comparison (§14.3).
 
 ### 1.10 Decision SL-D-7: B-LT augmentation by an EU DSS service
 
@@ -239,7 +240,7 @@ Sealing keys are **ECDSA P-256** transit keys, signing SHA-256 digests, with ASN
 | Owner | Platform (agreed, SL-OQ-22). Platform writes the augmenter's own LLD |
 | Runtime | A stateless Java service on AWS EKS, in the same cluster as its callers, built on the EU DSS library at a pinned release |
 | Interface | A thin Platform API in front of EU DSS (agreed, SL-OQ-22): `POST /v1/extend`, `Content-Type: application/pdf` in and out (B-T in, B-LT out), over Istio mTLS (sidecar to sidecar; the application uses plain HTTP to its sidecar, augmenter LLD §4.1, §10.4). Errors are a structured JSON body with `code` `revoked`, `evidence_unavailable` or `bad_input` (and the chain, `signer` or `tsa`, for `revoked`). The library never depends on EU DSS's own REST shapes |
-| Evidence policy | Configured to meet §7.5.1 and §7.5.2: OCSP for both leaves produced at or after the signature time, the Root CRL for the intermediates, a VRI per signature, PKI URLs only under Platform's prefixes |
+| Evidence policy | Configured to meet §7.5.1 and §7.5.2: OCSP for both leaves produced no earlier than 60 s before the signature time (§7.5.1 rule 1), the Root CRL for the intermediates, a VRI per signature, PKI URLs only under Platform's prefixes |
 | Trust | The service's trusted list holds the Platform Root only (the same roots as the signing and timestamp bundles) |
 | Data handling | Receives whole PDFs, which are tender documents. No persistence, no request or response bodies in logs, traces or metrics, in-memory only for one call, size limit equal to `WithMaxPDFSize`. Reachable only from adopter namespaces (network policy) |
 
@@ -372,7 +373,8 @@ platform-sealing/
 
 | Dependency | Use | Licence | Source of the pin |
 |---|---|---|---|
-| `github.com/digitorus/pdfsign` | PAdES signing and signature reading | BSD-2-Clause | Tender `go.mod`: `v1.0.0` |
+| `github.com/digitorus/pdfsign` | PAdES signing through its **fluent API** (`pdfsign.Open`, `doc.Sign(...).Format(pdfsign.PAdES_B_T).Timestamp(url)`); the deprecated legacy `sign.SignData` API is not used (delta #25) | BSD-2-Clause | `v1.0.0` |
+| `github.com/digitorus/pdf` | PDF reader for the revision checker and DSS reader in `internal/adapter/pdf` (already a transitive dependency of `pdfsign`; direct since delta #27) | BSD-3-Clause (fork of `rsc.io/pdf`; confirm from its LICENSE) | `v0.3.0` |
 | `github.com/digitorus/pkcs7` | CMS parse and chain verification | MIT | Tender `go.mod` |
 | `github.com/digitorus/timestamp` | RFC 3161 request, response and token parse | BSD-2-Clause | Tender `go.mod` |
 | `github.com/gowebpki/jcs` | RFC 8785 canonicalisation | Apache-2.0 | Tender `go.mod`: `v1.0.2` |
@@ -381,16 +383,16 @@ platform-sealing/
 | `golang.org/x/crypto` (`ocsp`) | OCSP response parsing for LT verification (§7.5.3) | BSD-3-Clause | Latest release |
 | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2` | Logger, metric registration and const labels, tracer (SL-D-3). Brings Prometheus and OpenTelemetry in transitively | Internal | Platform release |
 
-The library depends on `platform-gincommon` for observability only (SL-D-3), not on its HTTP server parts. It does **not** depend on `platform-pgcommon` or `platform-events` (no database, no outbox), and not on the OpenBao SDK: it speaks the small HTTP surface of §7 directly, as the Tender adapter does, so a Vault-API-compatible server of any flavour works. The pins of the four `digitorus` and `jcs` modules are copied from the Tender Service today, and Tender's `digitorus/pkcs7` and `digitorus/timestamp` pins are pseudo-versions; the pinning policy is SL-OQ-10. All seven Go third-party dependencies (every row except `platform-gincommon`) are open source under permissive licences (BSD, MIT, Apache-2.0; checked on GitHub 2026-12-10; Prometheus and OpenTelemetry arrive through `platform-gincommon`, both Apache-2.0): commercial use is allowed, there is no copyleft obligation, and their licence notices must be kept in the adopter's third-party notices file. The EU DSS library is not a Go dependency: it runs inside the augmentation service, whose licence obligations are SL-OQ-21.
+The library depends on `platform-gincommon` for observability only (SL-D-3), not on its HTTP server parts. It does **not** depend on `platform-pgcommon` or `platform-events` (no database, no outbox), and not on the OpenBao SDK: it speaks the small HTTP surface of §7 directly, as the Tender adapter does, so a Vault-API-compatible server of any flavour works. The pins of the four `digitorus` and `jcs` modules are copied from the Tender Service today, and Tender's `digitorus/pkcs7` and `digitorus/timestamp` pins are pseudo-versions; the pinning policy is SL-OQ-10. All eight Go third-party dependencies (every row except `platform-gincommon`) are open source under permissive licences (BSD, MIT, Apache-2.0; checked on GitHub 2026-12-10; Prometheus and OpenTelemetry arrive through `platform-gincommon`, both Apache-2.0): commercial use is allowed, there is no copyleft obligation, and their licence notices must be kept in the adopter's third-party notices file. The EU DSS library is not a Go dependency: it runs inside the augmentation service, whose licence obligations are SL-OQ-21.
 
 ### 3.2 Dependency rules
 
 | Rule | Enforced by |
 |---|---|
 | `pkg/*` may import `internal/core` and `internal/adapter`; `internal/core` imports no adapter and no `pkg/*` | `go-arch-lint` |
-| `internal/core` imports only the standard library, `jcs`, and the `digitorus` parse packages it needs for verification | `go-arch-lint` |
+| `internal/core` imports only the standard library, `jcs`, and the `digitorus` parse packages it needs for verification. It does **not** import `x/crypto`: OCSP and CRL parsing happens in `internal/adapter/pdf` (the DSS reader), which hands core-defined structs to `internal/core/verify`, where every §7.5.3 rule (freshness, revocation time and reason, algorithms) is decided (delta #27) | `go-arch-lint` |
 | Only `internal/adapter/transit`, `internal/adapter/tsa` and `internal/adapter/augment` open network connections | `go-arch-lint` + review |
-| Only `internal/adapter/pdf` imports `digitorus/pdfsign` | `go-arch-lint` |
+| Only `internal/adapter/pdf` imports `digitorus/pdfsign`, `digitorus/pdf` and `golang.org/x/crypto/ocsp` | `go-arch-lint` |
 | No package imports a service's domain types | Module boundary |
 | Logs, metrics and traces go only through `platform-gincommon`: no direct import of `prometheus/*`, `go.opentelemetry.io/*`, `log/slog`, `log` or any logging module | `go-arch-lint` (deny list) |
 | No database driver or `database/sql`; only `platform-pgcommon` may be used for a database, and v0 uses none | `go-arch-lint` (deny list) |
@@ -817,13 +819,15 @@ Parsing rules (from Tender): the signature must start with `vault:v`, carry a ve
 3. The token's CMS signing certificate chains through the bundle's intermediates to a bundle root, verified at the token's own time. The TSA certificate must carry the `id-kp-timeStamping` extended key usage, marked **critical** and with no other usage (RFC 3161 §2.3, SL-D-1); the request sets `certReq=true` so the chain arrives in the token.
 4. **Token profile.** The token's policy OID equals the configured `PolicyOID`; the signed `ESSCertIDv2` (RFC 5816) or `ESSCertID` attribute matches the certificate that signed the token; and `genTime` is within `MaxClockSkew` (default 5 min) of the local clock at the time of the request. The skew rule catches a TSA with a wrong clock; it is a request-time rule and is **not** applied by `Verify` later.
 
+**CMS signing-time (delta #20).** `digitorus/pkcs7`, inside `timestamp.Parse`, also checks the token's CMS signing-time attribute against the TSA leaf's validity. A token whose signing time lies outside the leaf's validity is refused even if `genTime` is inside. For a real TSA the two times are equal to within its clock, so this only matters for test fakes, which cannot back-date the signing time. Verification still passes after the TSA certificate expires.
+
 Revocation is not checked for the tokens of record seals and anchors (SL-OQ-20). For PDF signatures it is fetched and embedded by the augmenter and checked by the library as part of B-LT (§7.5). Rules 1 to 3 are the Tender §16.17 rules; rule 4 is new in rev 1.0.
 
 ### 7.4 PAdES document
 
 | Property | Value (from Tender) |
 |---|---|
-| Format | `PAdES_B_T` (signature with a signature timestamp) in the signed revision, extended to **PAdES-B-LT** by one DSS incremental update written by the augmenter (§7.5, SL-D-6, SL-D-7) |
+| Format | `pdfsign` fluent API `Format(pdfsign.PAdES_B_T)` (ETSI CAdES detached, signature timestamp) in the signed revision, extended to **PAdES-B-LT** by one DSS incremental update written by the augmenter (§7.5, SL-D-6, SL-D-7). `pdfsign`'s own `PAdES_B_LT` is "not yet supported" in v1.0.0 and is not used |
 | Signature type | `ApprovalSignature` |
 | Digest | SHA-256 |
 | Embedded chain | leaf = signer certificate; the rest = chain |
@@ -835,7 +839,7 @@ Invariant SL-INV-7: the mark rectangle (200 × 70 points), its position (360, 36
 
 The library re-verifies the timestamp itself and does not rely on `pdfsign`'s handling of RFC 3161.
 
-**Limits of the `pdfsign` timestamp request.** Because `pdfsign` sends the RFC 3161 request, three things are outside the library's control on the PDF path until SL-OQ-17 is answered: the request **nonce** (it cannot be compared, so §7.3 rule 2 is reduced to the imprint check), whether the adopter's `HTTPClient` (mTLS, proxy, egress) is used, and the timeout and retry rules of §8.3. `SealTimeout` on the context is the only bound the library can guarantee. The imprint, chain, policy and skew checks of step 9 still apply in full.
+**The `pdfsign` timestamp request (SL-OQ-17, resolved).** `pdfsign` sends the RFC 3161 request itself. It honours the context deadline, sends a 128-bit `crypto/rand` nonce and checks the reply's status, imprint and **nonce** (so §7.3 rule 2 holds in full on the PDF path). It does not take an injected `*http.Client` and does not retry. Transport security and caller authorization come from the Istio sidecar (SL-D-8), so the missing client does not matter; `SealTimeout` on the context bounds the call. It does not check the chain, policy OID, critical EKU, `ESSCertIDv2` or `genTime` skew: step 9 does. `pdfsign` may re-create the signature (and so re-sign and re-timestamp) up to five times when the CMS exceeds the reserved space; the library reserves enough space (`SignatureMaxLength`) to avoid it, and §11 counts calls, not seals. `pdfsign` logs that retry with the standard `log` package, carrying no secret.
 
 ### 7.5 PAdES-B-LT: revocation evidence, DSS and VRI, LT verification
 
@@ -856,7 +860,7 @@ Roots need no revocation evidence: they are trust anchors. A delegated OCSP resp
 
 **Rules the augmenter's configuration must enforce.**
 
-1. **End-entity certificates (both leaves): OCSP**, from the leaf's AIA OCSP URL. Acceptable only if: `responseStatus` is `successful`; signed by the issuer or by a delegated responder issued by it with `id-kp-OCSPSigning`; not SHA-1 signed; `certStatus` is `good`; **`producedAt ≥ T`**. A fresh response per seal: no OCSP cache that could return a response produced before `T`.
+1. **End-entity certificates (both leaves): OCSP**, from the leaf's AIA OCSP URL. Acceptable only if: `responseStatus` is `successful`; signed by the issuer or by a delegated responder issued by it with `id-kp-OCSPSigning`; not SHA-1 signed; `certStatus` is `good`; **`producedAt ≥ T − 60 s`**. A fresh response per seal: no OCSP cache that could return an older response. The 60 s tolerance (`OCSPFreshnessTolerance`, fixed) exists because Go's `ocsp.CreateResponse` truncates `producedAt` to the minute (delta #23), and OpenBao's responder may do the same; a strict `≥ T` would then fail most seals made within the minute after the timestamp. A revocation in the minute before signing could be missed; that is accepted. OpenBao's real `producedAt` granularity is checked in the dev end-to-end run (§19.1 step 8).
 2. **Intermediate certificates: CRL** from the intermediate's CRL Distribution Point, signed by the Root, current at acquisition, the serial not listed. CRLs may be cached until `nextUpdate`.
 3. **Revoked or `unknown`**: the augmenter refuses the extension and reports it. The library maps that to `ErrSealingUnavailable` (signer chain) or `ErrTimestampUnavailable` (TSA chain), `reason="cert_revoked"`.
 4. **No evidence obtainable**: the augmenter refuses; the library returns `ErrRevocationUnavailable`, `reason="revocation_unavailable"`. No fallback from OCSP to CRL for leaves, because a CRL fetched now usually predates `T`.
@@ -868,16 +872,17 @@ The augmenter appends **one incremental update** to the B-T PDF and never rewrit
 
 | Object | Content |
 |---|---|
-| Catalog (new revision of the same object number) | The previous catalog dictionary unchanged, plus `/DSS`. For documents below PDF 2.0, also the ETSI `/Extensions /ESIC` entry if EU DSS writes it |
-| DSS dictionary | `/Certs`: one DER certificate per stream (both chains, de-duplicated); `/OCSPs`: one DER `OCSPResponse` per stream; `/CRLs`: one DER CRL per stream; `/VRI` |
-| VRI dictionary | One entry for the signature, keyed as ISO 32000-2 §12.8.4.4 defines, with `/Cert`, `/OCSP`, `/CRL` (and optionally `/TU`) referencing the DSS streams |
-| Cross-reference | Same form as the previous section, with `/Prev`, and a new trailer |
+| Catalog (new revision of the same object number) | The previous catalog dictionary unchanged, plus exactly one added key, `/DSS`. No `/Extensions /ESIC` (not written by EU DSS 6.5.1). Any other change (`/AcroForm`, `/OpenAction`, `/Names`, `/AA`, …) is refused |
+| DSS dictionary | `/Certs`: one DER certificate per stream (both chains, roots included, de-duplicated); `/OCSPs`: one DER `OCSPResponse` per stream; `/CRLs`: one DER CRL per stream; `/VRI`. A `/Type` entry is allowed but not required (EU DSS omits it) |
+| VRI dictionary | One entry for the signature, keyed by the **upper-case hex SHA-1 of the whole `/Contents` value as stored, including the zero padding** (observed, SL-R-1), with `/Cert`, `/OCSP`, `/CRL` referencing the DSS streams. `/TU` and `/TS` are optional (EU DSS writes neither) |
+| Trailer | `/Size`, `/Root`, `/Info` (the Info object is not rewritten; its value is the one in force in the signed revision, which may come from an earlier trailer because `pdfsign`'s update trailer omits it), `/Prev`, and `/ID`: **the first element unchanged, the second replaced by a new 32-byte value** (observed on both samples), or newly added (two equal 16 to 32 byte strings) if the input had none. For a cross-reference stream the same entries are the stream dictionary's |
+| Cross-reference | **The same form as the signed revision's** (observed): a classic table for a classic input; for an input with cross-reference streams, one cross-reference stream (`/Type /XRef`, `/W` and `/Index` chosen by EU DSS, `/Filter /FlateDecode`) that lists itself and every other object of the update, with `/Prev` at the previous section. The update never contains an `/ObjStm` and no type 2 entry |
 
 **VRI is required in the output.** EU DSS 6.x writes no VRI unless `PAdESSignatureParameters.setIncludeVRIDictionary(true)` is set; the augmenter sets it (augmenter LLD §6.1).
 
-Rules: the update holds only the new catalog object, the DSS and VRI dictionaries and their streams; DER content is stored as received; VRI is written for reader compatibility, but the library's verifier does not depend on it. The library disables `pdfsign`'s own revocation embedding, where present, because it would change the signed bytes (SL-P5; confirmed in the SL-OQ-17 spike).
+Rules: the update holds only the new catalog object, the DSS and VRI dictionaries and their streams; streams carry `/Length` only (no `/Filter`, as observed); DER content is stored as received; VRI is written for reader compatibility, but the library's verifier does not depend on it. The library disables `pdfsign`'s own revocation embedding, where present, because it would change the signed bytes (SL-P5; confirmed in the SL-OQ-17 spike).
 
-**Provisional (SL-R-1, §16.4).** The object list above is the expected output, not yet observed from stock EU DSS. It is aligned with the spike's captured output before the checker is implemented. Whatever the spike shows, the alignment may only add objects that carry no page content, form, annotation or action; it can never relax §7.5.4 rule 1 (signed revision byte-identical).
+**Observed (SL-R-1, closed 2026-12-11, §16.4, `docs/spikes/sl-r-1-eudss-output.md`).** The rows above match what EU DSS 6.5.1 wrote for three B-T inputs: the `pdfsign` test file (classic table, no `/ID`), and both sealed tender samples, `tender-sample-classic.pdf` (classic table) and `tender-sample-objstm.pdf` (cross-reference stream and `/ObjStm` in the input). Each output is the input byte for byte followed by one update of 4.5 to 4.7 KB: the catalog rewritten with only `/DSS` added, one DSS with five certificates, one CRL and two OCSP responses, one VRI entry, and the cross-reference section in the input's form. For the object-stream input the update is a cross-reference stream (`/W [1 2 0]`, `/Index [0 1 23 12]`) with no `/ObjStm`; the catalog it rewrites is the one `pdfsign` had already written uncompressed, so EU DSS never read an object stream. No page, form, annotation, font or Info change in any run. Outputs: `test/contract/testdata/eudss-augmented-classic.pdf` and `eudss-augmented-objstm.pdf` with object listings and the PKI (`*-pki.pem`) that lets `pades.Verifier.VerifyPDF` check them offline. Both pass §7.5.4 and `VerifyPDF`. Any later alignment may only add objects that carry no page content, form, annotation or action; it can never relax §7.5.4 rule 1 (signed revision byte-identical).
 
 #### 7.5.3 LT verification rules
 
@@ -887,8 +892,8 @@ Rules: the update holds only the new catalog object, the DSS and VRI dictionarie
 2. **Validation time.** `T` = the verified signature timestamp's `genTime` (§8.6 step 7). All chain and revocation checks are made at `T`, **not** at the current time. The verifier makes no network call and does not require any certificate to be valid now: that is the LT property.
 3. **Chains at T.** The signer chain is built from the CMS certificates, the DSS `/Certs` and the signing bundle's intermediates to a signing bundle root, valid at `T`. The TSA chain is built the same way to a timestamp bundle root. DSS certificates are candidates for path building only; they never become trust anchors.
 4. **Revocation at T.** For every non-root certificate in both chains, the DSS must contain evidence from that certificate's issuer:
-   - **OCSP** (required for both leaves): signed as in §7.5.1 rule 1; `certStatus` `good`; `producedAt ≥ T`; `producedAt` within the certificate's own validity period.
-   - **CRL** (accepted for intermediates): signed by the issuer; `thisUpdate ≤ T < nextUpdate`, or `thisUpdate ≥ T`; the serial not listed.
+   - **OCSP** (required for both leaves): signed as in §7.5.1 rule 1; `certStatus` `good`; `producedAt ≥ T − 60 s` (§7.5.1 rule 1); `producedAt` within the certificate's own validity period.
+   - **CRL** (accepted for intermediates only; a CRL cannot be issued after every signature, SL-R-1 finding D, delta #31): signed by the issuer; `thisUpdate ≤ T < nextUpdate`, or `thisUpdate ≥ T`; the serial not listed.
    - A certificate listed as revoked with a revocation time at or before `T`, or with reason `keyCompromise` or `cACompromise` at any time, fails with `cert_revoked`.
    - Missing evidence for any certificate fails with `revocation_missing`.
 5. **Algorithms.** Signature and evidence must use the algorithms of SL-D-4 and SL-D-5, or those Go's `crypto/x509` accepts for the TSA and CA keys, never SHA-1-based signatures.
@@ -901,7 +906,7 @@ The seal path runs these rules on the augmenter's output before returning (§7.5
 `SealPDF` calls `Augmenter.Extend(ctx, pdf)` with the B-T PDF that passed §8.2 step 9. The default adapter `pkg/augment` posts it to the augmenter (`Timeout` default 3 s, one retry on a network error or 5xx, inside `SealTimeout`; a 4xx is never retried). Then, before returning anything, the library checks the output itself. It never relies on the augmenter's word:
 
 1. **Signed revision unchanged.** The output's first `len(input)` bytes equal the input byte for byte. Anything else is `ErrSealingUnavailable`, `reason="augment_invalid"`.
-2. **One DSS-only update.** The remaining bytes are exactly one incremental update holding only what §7.5.2 allows (the same revision checker as §7.5.3 rule 1), else `augment_invalid`. The allowlist is provisional until SL-R-1 closes (§16.4); if EU DSS stores objects in object streams (`/ObjStm`) or uses an xref stream, the checker parses them and applies the same allowlist to every object inside.
+2. **One DSS-only update.** The remaining bytes are exactly one incremental update holding only what §7.5.2 allows (the same revision checker as §7.5.3 rule 1), else `augment_invalid`. **Signed revisions using cross-reference streams and object streams are supported** (delta #28): the checker resolves the signed revision's cross-reference sections (classic or stream, `FlateDecode` with PNG predictors, following `/Prev`) and the previous catalog, including one inside an `/ObjStm`, with its own bounded reader (standard library only), and stays strict and byte-level on the appended update. EU DSS writes the update in the form of its input (classic table, or one cross-reference stream that lists itself); the checker requires the same form as the signed revision and applies the same allowlist to every object the update carries. An update that holds an `/ObjStm`, a type 2 entry or a table in the other form is refused. Fixtures: `test/contract/testdata/tender-sample-classic.pdf` and `tender-sample-objstm.pdf`, synthetic tender-shaped inputs that stand in for the Tender renderer until it exists (§14.3).
 3. **LT rules pass.** §7.5.3 rules 2 to 6 pass on the output, offline, with the library's bundles and the tenant's public key, else `augment_invalid` (or `cert_revoked` if the evidence shows a revocation).
 4. **Size.** The output is at most the input plus `WithMaxDSSSize` (default 1 MiB), else `augment_invalid`.
 
@@ -1122,6 +1127,21 @@ sequenceDiagram
 8. **Long-term validation** (§7.5.3): chains and revocation evidence from the DSS, at `T`, with no network call (`cert_revoked`, `revocation_missing`). Skipped only for a B-T PDF accepted through `AcceptBT`, which then uses the step 6 and 7 checks alone.
 9. Return a `VerifyResult` with the dictionary fields, the parsed `Attributes`, the token time, `Level` and `ValidatedAt`.
 
+#### 8.6.1 Clarifications (implementation delta #30)
+
+| Case | Rule |
+|---|---|
+| Step order | Step 7 (timestamp) runs before step 6 (signing chain), because the chain is checked at the token's `genTime`; reasons are unchanged |
+| Covered bytes altered | A signed digest that no longer matches the covered bytes is `hash_mismatch`; any other CMS failure is `signature_invalid` |
+| Several TSA profiles | **v0 only:** the token is tried against each configured profile in name order and the first that accepts it wins; if none does, the first profile's error is returned. SL-OQ-14 will make the expected profile an explicit input |
+| Field limits | At verification, `WithFieldLimit` applies to `Name`, `Location` and `Reason`; `ContactInfo` must be a JSON object of strings. Either violation is `ErrInvalidInput`. At sealing, the limit still applies to **each `Attributes` key and value** (§8.2 step 5) |
+| No signing bundle | The signer chain and its revocation evidence are not checked; the TSA chain always is. `pades.NewVerifier` refuses a nil `SigningBundle` in `staging` and `prod` (§4.4) |
+| Unusable evidence | OCSP `unknown`, or evidence that is stale, SHA-1/MD2/MD5 signed, from a responder without `id-kp-OCSPSigning`, or outside the certificate's validity, counts as no evidence: `revocation_missing`. The verifier rejects SHA-1 itself, because `x/crypto/ocsp` only reports the algorithm (delta #24) |
+| Revocation after T | A certificate revoked after `T` for a reason other than `keyCompromise` or `cACompromise` is valid at `T`, and its evidence is accepted |
+| CRL window | Intermediates only; `thisUpdate ≤ T < nextUpdate`, or `thisUpdate ≥ T` |
+| Truncated PDF | A truncated file that the reader recovers carries no signature: `signature_invalid`, not `ErrInvalidInput` |
+| Malformed signature parts | A malformed `/Contents`, an unsupported digest or a second token is `signature_invalid`. The signature dictionary's key for `Contact` is `/ContactInfo` |
+
 ### 8.7 Anchor verification (`Verifier.VerifyAnchor`)
 
 `VerifyAnchor(ctx, digest, a)` requires a 32-byte digest (`ErrInvalidInput`), an entry for `a.TSAProfile` in `VerifyOptions.TSA`, a token whose imprint equals `digest` with SHA-256 (`imprint_mismatch`), whose serial and `genTime` equal `a.Serial` and `a.At` (`token_untrusted`), and whose chain (to the entry's `Bundle`), EKU and policy OID (in the entry's `PolicyOIDs`) pass at the token's time (`token_untrusted`). It needs no key source.
@@ -1175,7 +1195,7 @@ A seal is **not** idempotent: each call signs again and obtains a new timestamp,
 | SL-INV-9 | **The PDF signer is the tenant's key.** A returned `PDFSealed`, and a PDF that `VerifyPDF` accepts, is signed by a certificate whose public key equals the tenant's transit public key for the recorded version, and which chains to the signing bundle where one is configured (§7.2, §8.6) |
 | SL-INV-10 | **Every timestamp covers what it claims.** A record-seal token's imprint is SHA-256 of `Signature`; a PDF token's imprint is SHA-256 of the CMS signature value; an anchor's imprint is the anchored digest. Checked at seal time and at verification (§7.3, §8.2, §8.6, §8.7) |
 | SL-INV-11 | **A sealed PDF has nothing after its signature except its DSS.** The signature covers its whole revision except `/Contents`, and at most one later incremental update exists, holding only the catalog's `/DSS` entry, the DSS and VRI dictionaries and their streams (§7.5.2, §7.5.3, §8.6) |
-| SL-INV-12 | **Production PDFs are B-LT.** Every PDF `SealPDF` returns carries, in its DSS, every non-root certificate's revocation evidence from its issuer, produced at or after the signature time for both leaves, and passes §7.5.3 offline (SL-D-6) |
+| SL-INV-12 | **Production PDFs are B-LT.** Every PDF `SealPDF` returns carries, in its DSS, every non-root certificate's revocation evidence from its issuer, produced no earlier than 60 s before the signature time for both leaves, and passes §7.5.3 offline (SL-D-6) |
 
 ### 9.5 Operational invariants
 
@@ -1216,7 +1236,7 @@ The library never retries a `sign` call after a response arrived (a repeated sig
 | Certificate-driven request to an arbitrary host (SSRF) through AIA or CDP URLs | The augmenter's URL prefix configuration and egress network policy (§7.5.1 rule 5) |
 | Augmenter alters the document or injects content | Byte-prefix check of the signed revision and the DSS-only revision checker (§7.5.4) |
 | Tender documents exposed by the augmenter | No persistence, no bodies in logs or traces, in-memory only, network policy limits callers to adopter namespaces (§1.10) |
-| Stale "good" evidence from before a revocation | OCSP `producedAt ≥ T` for both leaves; no OCSP cache; key-compromise revocations fail at any date (§7.5.1, §7.5.3) |
+| Stale "good" evidence from before a revocation | OCSP `producedAt ≥ T − 60 s` for both leaves (§7.5.1); no OCSP cache; key-compromise revocations fail at any date (§7.5.1, §7.5.3) |
 | Forged OCSP response or CRL | Signature by the issuer or a delegated responder it issued; no SHA-1; the transport is not trusted |
 | Timestamp over other data placed in a PDF | Imprint re-checked against the signature value (SL-INV-10) |
 | Intermediate CA acting as a trust anchor | Roots and intermediates kept in separate pools (`trust.Bundle`, §4.4) |
@@ -1379,7 +1399,7 @@ An OpenBao container (dev mode with the transit and KV engines enabled) with a r
 ### 14.3 Contract tests (`-tags=contract`)
 
 1. **Golden fixtures from the Tender Service**: a set of sealed records and sealed PDFs the Tender Service produced, verified with the library's `Verify` and `VerifyPDF`. They prove the library reads existing evidence (SL-P5).
-2. **Byte-compat fixtures**: given a fixed key, a fixed clock and a fixed timestamp response, the library's output equals the Tender Service's output for the same input (canonical bytes always; for PDFs, the **signed revision** up to the fields `pdfsign` randomises, listed in the test; the DSS revision is excluded, SL-D-6).
+2. **Byte-compat fixtures**: given a fixed key, a fixed clock and a fixed timestamp response, the library's output for the tender sample inputs (`tender-sample-classic.pdf`, `tender-sample-objstm.pdf`) and the canonical record vectors is frozen at `v0.1.0` and must not change afterwards (canonical bytes always; for PDFs, the **signed revision** up to the fields `pdfsign` randomises, listed in the test; the DSS revision is excluded, SL-D-6). Tender's legacy output is not the reference (SL-P5).
 4. **Interoperability**: a B-LT PDF from the library opens in Adobe Acrobat as an LTV-enabled valid signature when the test root is trusted, and passes an independent ETSI validator (for example the EU DSS demonstration library) at the B-LT level. This pins the VRI key computation (§7.5.2).
 3. The OpenBao request shape (§7.1) is checked against a recorded transcript of the Tender adapter's calls.
 
@@ -1458,7 +1478,6 @@ Rev 1.0 gives a recommended answer for every item. An item marked **Resolved** i
 | SL-OQ-8 | Build `cmd/sealverify` (offline verifier for a `Seal` JSON or a sealed PDF) for auditors and operators? | Platform, Tender | **Recommended: yes, in `v0.2`.** Inputs: a `Seal` JSON (§4.1), an `Anchor` JSON or a PDF; the bundle files; a public-key or certificate archive for the archive key source (§5.3). No network. Exit code 0 for valid, 1 for `ErrVerification` with its reason, 2 for bad input | The tool ships with a README |
 | SL-OQ-10 | `digitorus/pkcs7` and `digitorus/timestamp` are pinned to pseudo-versions. Pin to released tags, or vendor-review each bump? | Platform | **Recommended.** Use a released tag where one exists. Otherwise keep the pseudo-version, serve it through the organisation's Go module proxy so it stays available, and review the source diff on every bump (Renovate PR, plus the `govulncheck` and `fuzz-smoke` gates). Written into `CONTRIBUTING.md` | The policy is in `CONTRIBUTING.md` |
 | SL-OQ-16 | **New.** How do public keys and certificates stay available after Platform destroys a tenant key at departure, or raises `min_available_version`, so that existing seals stay verifiable? | Platform, Tender | **Recommended.** Before any key version becomes unreadable, the departure or trim job exports each version's public key (from `keys/<name>`) and its certificate chain to a write-once archive (S3 Object Lock, as Audit Log uses) under `<tenant_id>/<version>.pem`. Adopters verify old evidence with `transit.NewArchiveKeySource` (§5.3). Public keys are not secret, so the archive needs integrity, not confidentiality | The archive step is in Platform's departure runbook |
-| SL-OQ-17 | **New.** Does `pdfsign`'s timestamp request honour the injected `HTTPClient`, the context deadline, retry and a nonce? If not, should the PDF path switch to "sign, then attach the token from the library's own `tsa.Client`"? | Library maintainers | **Recommended.** Read the pinned `pdfsign` code during extraction (§19.1 step 3) and record the answer in §7.4. Keep `pdfsign`'s request for v0, because changing it alters the output bytes (SL-P5); the step 9 checks already make its token trustworthy. With the TSA in the Istio mesh (SL-D-8), `pdfsign`'s request gets mTLS and authorization from the sidecar whatever client it uses, so mTLS egress is no longer a reason to change; only the deadline, retry and nonce answers remain. Move to the library's own request only if those answers require it, and do it as a new seal format version | **Priority: Medium. Does not block implementation.** Resolved during the implementation spike or dependency evaluation (§19.1 step 3), before the first production integration. Closes when the answer is recorded in §7.4. If the answer requires the library to request the PDF timestamp itself, that is a new `Seal.Version` once sealed formats are frozen at `v0.1.0` (§13.1), so resolving it before `v0.1.0` is cheaper |
 | SL-OQ-21 | **New.** Which licence covers the EU DSS release used by the augmenter (the proposal states Apache-2.0; `esig/dss` has been distributed under LGPL-2.1), and what notices and obligations follow? | Legal, Platform | **Agreed 2026-12-10.** Legal confirms from the pinned release's LICENSE file. If LGPL-2.1: use it unmodified inside the separate service, ship its licence and source offer with the image, and list it in the third-party notices. Either licence allows commercial use | Legal records the licence and the notice text |
 | SL-OQ-22 | **New.** Ownership, LLD and wire contract of `platform-pades-augmenter`: owner, EU DSS release, the API (EU DSS's REST extension endpoint or a thin Platform API), mTLS, sizing, availability target, image patching | Platform | **Agreed 2026-12-10.** Platform owns it and writes a short LLD. A thin Platform API (`POST /v1/extend`, `application/pdf` in and out, structured error with `revoked`, `evidence_unavailable` or `bad_input`) in front of EU DSS, so the library does not depend on EU DSS's own REST shapes (§1.10). Availability target equal to the TSA's; at least two replicas; no persistence | Platform publishes the augmenter LLD and its dev endpoint |
 | SL-OQ-18 | **New.** Lifetime and rotation of sealing certificates relative to key versions | Platform Security | **Recommended.** Sealing certificates are valid for 2 years. Platform rotates the key version at least 60 days before the certificate expires and never re-issues a certificate for an existing version. The `PlatformSealingCertProblem` alert (§11.4) catches a missed rotation | Platform Security confirms the lifetime and the rotation lead time |
@@ -1471,6 +1490,7 @@ Rev 1.0 gives a recommended answer for every item. An item marked **Resolved** i
 | SL-OQ-1 | RFC 3161 timestamp service | **Resolved by SL-D-1 (§1.4).** Sigstore `timestamp-authority` with its HashiVault KMS signer pointed at OpenBao transit (API-compatible). Endpoint `POST https://tsa.<env>.<platform-domain>/api/v1/timestamp` (the confirmed default path; `GET /api/v1/timestamp/certchain` returns the TSA chain, which Platform can use to check the published bundle). Bundle as `root.pem` and `intermediate.pem` in a ConfigMap mounted read-only, loaded as separate roots and intermediates (§4.4). One fixed policy OID per environment (§7.3 rule 4). The TSA certificate is requested with a CSR built outside OpenBao and signed through transit (§10.5), because transit has no CSR endpoint. See the disposition below | Platform supplies the DEV, UAT and PROD URLs, the policy OID and the bundle (Tender open item B8). Closes when the §19.1 step 8 end-to-end seal passes in dev |
 | SL-OQ-3 | Verify the sealing certificate chain against a separate signing trust bundle? | **Resolved: yes, in v0.** Platform issues sealing certificates from a Sealing Intermediate CA under the Platform Root. The signing bundle is checked at seal time (§7.2) and in `VerifyPDF` (§8.6). Mandatory in `staging` and `prod`. Without it, a forged chain in KV, or a PDF signed with any certificate, would not be caught | Platform creates the Sealing Intermediate CA and publishes the signing bundle |
 | SL-OQ-4 | Sealing key type | **Resolved by SL-D-5 (§1.8):** ECDSA P-256 with SHA-256 | Platform creates keys as `ecdsa-p256` at onboarding |
+| SL-OQ-17 | `pdfsign`'s timestamp request: client, deadline, retry, nonce | **Resolved 2026-12-11** (spike `docs/spikes/sl-oq-17-pdfsign-timestamp.md`, SL-D-8, delta #25). Keep `pdfsign`'s own request through the fluent API: deadline honoured, nonce checked, no injected client and no retry. Transport and caller authorization come from the Istio sidecar. Library-side checks stay in §8.2 step 9 (§7.4) | Revisit only if the TSA leaves the mesh: then the PDF path moves to "sign, then attach the token from the library's own `tsa.Client`" as a new `Seal.Version` |
 | SL-OQ-6 | PAdES level: is B-T enough for the retention period of sealed artifacts? | **Resolved by SL-D-6 (§1.9).** Legal accepted B-LT on 2026-12-10. Production PDF signatures are PAdES-B-LT, specified in §7.5. B-LTA is split out as SL-OQ-20 | Platform provides the OCSP responders, the Root CRL and the AIA and CDP extensions (§1.9 requirements) before the first production release |
 | SL-OQ-7 | Do the Tender Service's verification paths move into the library? | **Resolved: yes.** `Verify`, `VerifyAnchor` and `VerifyPDF` replace them. Tender keeps thin wrappers behind its ports and deletes its own verification code once the §14.3 golden fixtures pass. One implementation only | Tender's removal PR |
 | SL-OQ-9 | Erasure-key encryption | **Resolved by SL-D-2 (§1.5):** the separate `platform-encryption` library | That library's own LLD |
@@ -1490,7 +1510,7 @@ Rev 1.0 gives a recommended answer for every item. An item marked **Resolved** i
 
 | ID | Risk | Accepted | Mitigation and closure criterion | Owner |
 |---|---|---|---|---|
-| SL-R-1 | The exact indirect objects and dictionary entries that stock EU DSS (`esig/dss`) appends during PAdES-B-LT augmentation may include serialization artifacts beyond the catalog, `/DSS` and `/VRI` (for example `/Extensions`, `/Info` updates, or `/XRef` and `/ObjStm` streams). If so, the §7.5.4 allowlist would reject genuine augmenter output | 2026-12-10, at the sign-off decision gate | Run a standalone EU DSS spike once against a sample B-T PDF from `pkg/sealtest` during §19.1 step 3, with **the augmenter's exact settings**: EU DSS 6.5.1, the PDFBox factory set explicitly, `setIncludeVRIDictionary(true)`, `PAdES_BASELINE_LT` (augmenter LLD §6.1; shared with AUG-OQ-4); capture the appended incremental update object by object; align §7.5.2 and the §7.5.4 allowlist with the observed output **before** implementing the checker. Closes when the captured output is committed as a test fixture (`test/contract/testdata/eudss-augmented.pdf`) and §7.5.2 is updated. Alignment may add only objects without page, form, annotation or action content (§7.5.2) | Library maintainers |
+| SL-R-1 | The exact indirect objects and dictionary entries that stock EU DSS (`esig/dss`) appends during PAdES-B-LT augmentation may include serialization artifacts beyond the catalog, `/DSS` and `/VRI` (for example `/Extensions`, `/Info` updates, or `/XRef` and `/ObjStm` streams). If so, the §7.5.4 allowlist would reject genuine augmenter output | 2026-12-10, at the sign-off decision gate | Run a standalone EU DSS spike once against a sample B-T PDF from `pkg/sealtest` during §19.1 step 3, with **the augmenter's exact settings**: EU DSS 6.5.1, the PDFBox factory set explicitly, `setIncludeVRIDictionary(true)`, `PAdES_BASELINE_LT` (augmenter LLD §6.1; shared with AUG-OQ-4); capture the appended incremental update object by object; align §7.5.2 and the §7.5.4 allowlist with the observed output **before** implementing the checker. Closes when the captured output is committed as a test fixture (`test/contract/testdata/eudss-augmented.pdf`) and §7.5.2 is updated. Alignment may add only objects without page, form, annotation or action content (§7.5.2) **Closed 2026-12-11:** observed for the `pdfsign` test input and for both tender samples, classic and object-stream; `eudss-augmented-classic.pdf` and `eudss-augmented-objstm.pdf` are committed and §7.5.2 and §7.5.4 are aligned (`docs/spikes/sl-r-1-eudss-output.md`). **Residual:** the samples are synthetic and `pdfsign` signed them, not the Tender renderer and `SealPDF`; repeat the run once Tender output exists (§19.1 step 3) | Library maintainers |
 
 **SL-OQ-1 disposition.** Platform operates a centrally managed RFC 3161 TSA using Sigstore `timestamp-authority` on AWS EKS. TSA signing keys are protected by OpenBao Transit. Platform provides per-environment endpoints, the policy OID, and the root and intermediate certificates that form the verification trust bundle. The TSA certificate chain is issued from OpenBao PKI (Platform Root CA, TSA Intermediate, TSA certificate with a critical `id-kp-timeStamping` EKU) and distributed as `root.pem` and `intermediate.pem`, loaded into separate pools (§4.4). The library only needs a valid token, a trusted chain, the EKU and the policy OID, so the issuer can later change without a library change.
 
@@ -1507,7 +1527,7 @@ Rev 1.0 gives a recommended answer for every item. An item marked **Resolved** i
 | Trust bundle | Platform Root (roots file) + TSA Intermediate (intermediates file) |
 | Verification | Offline |
 
-**Gating.** No open item blocks implementation. SL-R-1 must close before the §7.5.4 checker is implemented. Before the first production integration, SL-OQ-17 must be closed, Platform must meet the SL-D-6 PKI requirements (OCSP responders, Root CRL, AIA and CDP extensions), the augmenter must be running (SL-OQ-22), and its licence confirmed (SL-OQ-21). No open item blocks a production release on its own.
+**Gating.** No open item blocks implementation. SL-R-1 is closed; the one residual is a repeat of the run on real Tender output. Before the first production integration, Platform must meet the SL-D-6 PKI requirements (OCSP responders, Root CRL, AIA and CDP extensions), the augmenter must be running (SL-OQ-22), and its licence confirmed (SL-OQ-21). No open item blocks a production release on its own.
 
 **Sign-off.** None yet. The Tender Service, Platform and Platform Security review rev 1.0 first.
 
@@ -1586,7 +1606,7 @@ All IAM and Tender services are pre-production (IAM services are dev-only), so t
 ### 19.1 Order
 
 1. **Create the repository and the skeleton** (module, CI gates, `sealtest`).
-2. **Add the golden fixtures** from the unmodified Tender code (§14.3, §19.3) before extracting or changing anything.
+2. **Add the golden fixtures** (§14.3, §19.3). Originally taken from the unmodified Tender code; since rev 1.10 the reference is the library's own output on the tender sample inputs, frozen at `v0.1.0` (delta #25, SL-P5).
 3. **Extract** the Tender code (Appendix A) into the packages of §3, removing Tender types. Answer SL-OQ-17 while reading the `pdfsign` code. Run the EU DSS spike and close SL-R-1 (§16.4) in the same step.
 4. **Add the rev 1.0 and 1.1 behaviour**: B-LT (§7.5: `pkg/augment`, output acceptance, revision checker, LT verification, `sealtest.NewAugmenter`), `VerifyPDF` with signer binding and coverage rules, the PDF imprint re-check, `trust.Bundle`, sealable version, certificate validity and signing chain, TSA rule 4; then `Verify`, `VerifyAnchor`, metrics and docs. Each change that alters behaviour lands with its §14.5 test.
 5. **Release `v0.1.0`.**
@@ -1600,11 +1620,11 @@ All IAM and Tender services are pre-production (IAM services are dev-only), so t
 - Records sealed by the library must verify with Tender's pre-migration verification code until Tender removes it.
 - No change to the canonical form, the `Seal` JSON form, the PAdES profile, the mark geometry or the `Contact` attribute encoding without a new `Seal.Version` (§13.1).
 - The rev 1.0 checks (signer binding, signing chain, coverage, imprint, rule 4) are **verification-side**: they add refusals but do not change sealed bytes, so existing Tender evidence must still pass them. A golden fixture that fails one of them is a finding to report, not a test to relax.
-- **Evidence made before rev 1.0 and SL-D-6.** Tender's existing PDFs are B-T, their certificates were not issued under a Sealing Intermediate CA, and their tokens carry no Platform policy OID, so they cannot pass production `VerifyPDF`. All of it is dev evidence (§19), so it is **discarded, not migrated**. The §14.3 golden fixtures are regenerated from the unmodified Tender code once the Sealing Intermediate CA, the TSA policy OID and the PKI exist in dev; until then the byte-compat test compares the signed revision only, and `AcceptBT` is used solely in that test.
+- **Evidence made before rev 1.0 and SL-D-6.** Tender's existing PDFs are dev evidence produced by the deprecated legacy `pdfsign` API, without a Sealing Intermediate CA or a Platform policy OID. They are **discarded, not migrated** (§19), and are not byte-compat references (SL-P5, §19.3).
 
 ### 19.3 Golden tests
 
-The first library commits are the fixtures and the byte-compat test of §14.3 run against the **unmodified** Tender code, so any difference found during extraction is a failing test and not a surprise in production.
+The golden fixtures are the library's own output for the tender sample inputs, generated once the fluent `pdfsign` API is wired (delta #25) and frozen at `v0.1.0`. Any later change to the signed revision for the same input is a failing test and needs a new `Seal.Version` (§13.1). Tender's legacy `sign.SignData` output is not a reference: the Tender Service is in development and adopts the library instead.
 
 ### 19.4 Rollback
 
@@ -1669,7 +1689,7 @@ Verified against `tender-service` on 2026-12-10.
 
 | Tender source | Lines | Library target | Change |
 |---|---|---|---|
-| `internal/adapter/outbound/pades/sealer.go` | 179 | `internal/adapter/pdf`, `pkg/pades` | Remove `port` and `errcode`; take `Attributes` map instead of three fixed fields; keep `PAdES_B_T`, mark geometry (as constants), `trustedTimestamp` and OID `1.2.840.113549.1.9.16.2.14`; add the imprint re-check, sealable version, certificate checks and panic recovery (rev 1.0), and the call to the augmenter with output acceptance (rev 1.2, new code) |
+| `internal/adapter/outbound/pades/sealer.go` | 179 | `internal/adapter/pdf`, `pkg/pades` | **Rewritten on the `pdfsign` fluent API** (Tender uses the deprecated `sign.SignData`, delta #25), keeping its behaviour: remove `port` and `errcode`; take `Attributes` map instead of three fixed fields; keep `PAdES_B_T`, mark geometry (as constants), `trustedTimestamp` and OID `1.2.840.113549.1.9.16.2.14`; add the imprint re-check, sealable version, certificate checks and panic recovery (rev 1.0), and the call to the augmenter with output acceptance (rev 1.2, new code) |
 | `internal/adapter/outbound/timestamp/client.go` | 105 | `internal/adapter/tsa`, `pkg/tsa` | Replace the Tender `peer` client with an injected `*http.Client`; keep nonce, imprint and chain checks and the `Anchor` method |
 | `internal/adapter/outbound/transit/sign.go` | 163 | `internal/adapter/transit`, `pkg/transit` | `Sign`, `LatestVersion`, `PublicKey`, `Chain` only; replace `peer`; keep the `vault:v<N>:<b64>` parse |
 | `internal/adapter/outbound/transit/client.go` (auth, token) | 296 (part) | `internal/adapter/transit` | Move Kubernetes-auth login and renewal; **leave** `encrypt`, `decrypt`, `datakey` and `decryptReason` in Tender |

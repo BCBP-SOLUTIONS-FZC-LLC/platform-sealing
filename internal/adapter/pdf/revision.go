@@ -42,14 +42,18 @@ func refuse(format string, args ...any) error {
 //   - the previous catalog rewritten with exactly one added key, /DSS;
 //   - one DSS dictionary, at most one VRI dictionary with one entry, and
 //     streams that carry only /Length and are referenced by the DSS;
-//   - a classic cross-reference table that covers exactly those objects, with
-//     /Prev pointing at the previous table, /Root and /Info unchanged and /Size
-//     covering the new objects (an added /ID is allowed when the input had none);
+//   - a cross-reference section in the same form as the signed revision's (a
+//     classic table, or a cross-reference stream that lists itself) covering
+//     exactly those objects, with /Prev pointing at the previous section, /Root
+//     and /Info unchanged and /Size covering the new objects. /ID keeps its
+//     first element; EU DSS replaces the second. An /ID added to an input that
+//     had none is allowed;
 //   - nothing else, and nothing after the final %%EOF.
 //
 // It returns a nil *DSS when the file ends at the signed revision (B-T). The
-// previous revision must use a classic table: cross-reference streams are
-// refused until a Tender input shows they occur (delta log).
+// signed revision may use classic tables, cross-reference streams and object
+// streams (delta #28); the previous catalog is resolved through them. The
+// update never holds an object stream.
 func CheckRevisions(pdf []byte, signedEnd, maxUpdate int) (*DSS, error) {
 	if signedEnd <= 0 || signedEnd > len(pdf) {
 		return nil, refuse("the signed revision ends at %d of %d bytes", signedEnd, len(pdf))
@@ -71,30 +75,46 @@ func CheckRevisions(pdf []byte, signedEnd, maxUpdate int) (*DSS, error) {
 	if err != nil {
 		return nil, refuse("previous revision: %v", err)
 	}
-	prevEntries, prevTrailer, err := resolve(signed, prevOff)
+	prev, err := resolve(signed, prevOff)
 	if err != nil {
 		return nil, refuse("previous revision: %v", err)
 	}
+	prevTrailer := prev.trailer
 	root := prevTrailer.dict["Root"]
 	size := prevTrailer.dict["Size"]
 	if root == nil || root.k != kRef || size == nil || size.k != kInt {
 		return nil, refuse("previous trailer lacks /Root or /Size")
 	}
-	rootOff, ok := prevEntries[root.n]
-	if !ok {
-		return nil, refuse("previous catalog is not in a classic table (object streams are not supported)")
+	var oldCatalog *node
+	if rootOff, ok := prev.offs[root.n]; ok {
+		o, err := objectAt(signed, rootOff)
+		if err != nil || o.num != root.n {
+			return nil, refuse("previous catalog: %v", err)
+		}
+		oldCatalog = o.val
+	} else if c, ok := prev.comp[root.n]; ok {
+		// The catalog sits in an object stream of the signed revision.
+		if oldCatalog, err = fromObjStm(signed, prev.offs, c, root.n); err != nil {
+			return nil, refuse("previous catalog: %v", err)
+		}
+	} else {
+		return nil, refuse("previous catalog is not in the cross-reference data")
 	}
-	oldCatalog, err := objectAt(signed, rootOff)
-	if err != nil || oldCatalog.num != root.n || oldCatalog.val.k != kDict {
-		return nil, refuse("previous catalog: %v", err)
+	if oldCatalog.k != kDict {
+		return nil, refuse("previous catalog is not a dictionary")
 	}
 
 	// The update: objects, then the table, trailer and startxref.
 	p := &parser{b: pdf, i: signedEnd}
 	var objs []*object
-	for {
+	tailAt := -1 // where "startxref" begins
+	for tailAt < 0 {
 		p.skipWS()
 		if bytes.HasPrefix(pdf[p.i:], []byte("xref")) {
+			break
+		}
+		if bytes.HasPrefix(pdf[p.i:], []byte("startxref")) {
+			tailAt = p.i
 			break
 		}
 		o, err := objectAt(pdf, p.i)
@@ -108,15 +128,30 @@ func CheckRevisions(pdf []byte, signedEnd, maxUpdate int) (*DSS, error) {
 		p.i = o.end
 	}
 	xrefOff := p.i
+	if tailAt >= 0 {
+		// Cross-reference stream form: the last object is the section.
+		if len(objs) == 0 {
+			return nil, refuse("the update has no objects")
+		}
+		xrefOff = objs[len(objs)-1].start
+	}
 	newX, err := readXref(pdf, xrefOff)
 	if err != nil {
 		return nil, refuse("%v", err)
 	}
-	sx := bytes.Index(pdf[xrefOff:], []byte("startxref"))
-	if sx < 0 {
-		return nil, refuse("no startxref after the table")
+	// The update uses the same form as the signed revision (observed: EU DSS
+	// follows its input).
+	if newX.stream != prev.stream {
+		return nil, refuse("the update's cross-reference form differs from the signed revision's")
 	}
-	m := reTail.FindSubmatch(pdf[xrefOff+sx:])
+	if tailAt < 0 {
+		sx := bytes.Index(pdf[xrefOff:], []byte("startxref"))
+		if sx < 0 {
+			return nil, refuse("no startxref after the table")
+		}
+		tailAt = xrefOff + sx
+	}
+	m := reTail.FindSubmatch(pdf[tailAt:])
 	if m == nil {
 		return nil, refuse("startxref is not followed by an offset and %%%%EOF, or data follows the final %%%%EOF")
 	}
@@ -125,6 +160,9 @@ func CheckRevisions(pdf []byte, signedEnd, maxUpdate int) (*DSS, error) {
 	}
 
 	// Cross-reference covers exactly the objects, at their real offsets.
+	if len(newX.comp) != 0 {
+		return nil, refuse("the update's table lists objects inside object streams")
+	}
 	if len(newX.entries) != len(objs) {
 		return nil, refuse("the table lists %d objects, the update holds %d", len(newX.entries), len(objs))
 	}
@@ -144,6 +182,10 @@ func CheckRevisions(pdf []byte, signedEnd, maxUpdate int) (*DSS, error) {
 	for k := range tr {
 		switch k {
 		case "Size", "Root", "Info", "Prev", "ID":
+		case "Type", "Length", "Filter", "DecodeParms", "W", "Index":
+			if !newX.stream {
+				return nil, refuse("trailer key /%s", k)
+			}
 		default:
 			return nil, refuse("trailer key /%s", k)
 		}
@@ -154,12 +196,12 @@ func CheckRevisions(pdf []byte, signedEnd, maxUpdate int) (*DSS, error) {
 	if p := tr["Prev"]; p == nil || p.k != kInt || p.n != prevOff {
 		return nil, refuse("trailer /Prev does not point at the previous table")
 	}
-	if info := prevTrailer.dict["Info"]; !equal(tr["Info"], info) {
+	if info := prev.inherited["Info"]; !equal(tr["Info"], info) {
 		return nil, refuse("trailer /Info changed")
 	}
-	if id := prevTrailer.dict["ID"]; id != nil {
-		if !equal(tr["ID"], id) {
-			return nil, refuse("trailer /ID changed")
+	if id := prev.inherited["ID"]; id != nil {
+		if !keepsID(tr["ID"], id) {
+			return nil, refuse("trailer /ID changed beyond its second element")
 		}
 	} else if tr["ID"] != nil && !validNewID(tr["ID"]) {
 		return nil, refuse("trailer /ID is not two 16 to 32 byte strings")
@@ -184,10 +226,10 @@ func CheckRevisions(pdf []byte, signedEnd, maxUpdate int) (*DSS, error) {
 		return nil, refuse("the catalog has no /DSS reference")
 	}
 	want := &node{k: kDict, dict: map[string]*node{"DSS": dssRef}}
-	for k, v := range oldCatalog.val.dict {
+	for k, v := range oldCatalog.dict {
 		want.dict[k] = v
 	}
-	if oldCatalog.val.dict["DSS"] != nil {
+	if oldCatalog.dict["DSS"] != nil {
 		return nil, refuse("the signed revision already has a /DSS")
 	}
 	if !equal(cat.val, want) {
@@ -205,6 +247,9 @@ func CheckRevisions(pdf []byte, signedEnd, maxUpdate int) (*DSS, error) {
 		return nil, refuse("/DSS is not a dictionary in the update")
 	}
 	used := map[int]bool{root.n: true, dssRef.n: true}
+	if newX.stream {
+		used[newX.num] = true // the cross-reference stream itself
+	}
 	out := &DSS{}
 	lists := map[string]*[][]byte{"Certs": &out.Certs, "OCSPs": &out.OCSPs, "CRLs": &out.CRLs}
 	listed := map[int]bool{} // streams the DSS arrays reference
@@ -258,6 +303,23 @@ func atoi(s string) (int, error) {
 func endsWithEOF(b []byte) bool {
 	t := bytes.TrimRight(b, "\r\n \t\x00")
 	return bytes.HasSuffix(t, []byte("%%EOF"))
+}
+
+// keepsID reports whether the new trailer /ID keeps the permanent first
+// element of the old one. EU DSS replaces the second (observed in SL-R-1, with
+// a 32-byte value); an old /ID that is not two strings must stay as it is.
+func keepsID(n, old *node) bool {
+	if n == nil {
+		return false
+	}
+	if old.k != kArray || len(old.arr) != 2 || old.arr[0].k != kString || old.arr[1].k != kString {
+		return equal(n, old)
+	}
+	if n.k != kArray || len(n.arr) != 2 {
+		return false
+	}
+	return n.arr[0].k == kString && n.arr[0].s == old.arr[0].s &&
+		n.arr[1].k == kString && len(n.arr[1].s) >= 16 && len(n.arr[1].s) <= 32
 }
 
 func validNewID(n *node) bool {

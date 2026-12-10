@@ -1,0 +1,56 @@
+bt.pdf 35046 bytes; lt.pdf 39724 bytes; bt is byte-prefix of lt: True
+appended update: 4678 bytes
+
+startxref in bt: 34754 | in lt: 39278
+xref form of appended update: classic xref table
+object streams (/ObjStm) in appended update: False
+trailer in appended update: [b'trailer\n<<\n/ID [<18277BBB565652893A6A262568ACC735> <2D2CC62053B78EC196A1D931EF692442DBB4631A2B6BC30B8EFC1D4A716D68DF>]\n/Info 11 0 R\n/Root 21 0 R\n/Size 32\n/Prev 34754\n>>']
+
+obj 22 0: <<
+/VRI 23 0 R
+/Certs [24 0 R 25 0 R 26 0 R 27 0 R 28 0 R]
+/CRLs [29 0 R]
+/OCSPs [30 0 R 31 0 R]
+>>
+obj 23 0: <<
+/FEDD58B1E1833E23AA5C8A9BA0FDF6186D910218 <<
+/Cert [24 0 R 25 0 R 26 0 R 27 0 R 28 0 R]
+/CRL [29 0 R]
+/OCSP [30 0 R 31 0 R]
+>>
+>>
+obj 24 0: <<
+/Length 405
+>> <stream 407 bytes>
+obj 25 0: <<
+/Length 520
+>> <stream 522 bytes>
+obj 26 0: <<
+/Length 517
+>> <stream 519 bytes>
+obj 27 0: <<
+/Length 550
+>> <stream 552 bytes>
+obj 28 0: <<
+/Length 553
+>> <stream 555 bytes>
+obj 29 0: <<
+/Length 236
+>> <stream 238 bytes>
+obj 30 0: <<
+/Length 307
+>> <stream 309 bytes>
+obj 31 0: <<
+/Length 304
+>> <stream 306 bytes>
+obj 21 0: <<
+/Type /Catalog
+/Version /1.5
+/PageMode /UseNone
+/Pages 12 0 R
+/AcroForm <<
+/Fields [20 0 R]
+/SigFlags 3
+>>
+/DSS 22 0 R
+>>
