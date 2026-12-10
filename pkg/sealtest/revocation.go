@@ -30,6 +30,8 @@ type RevocationFaults struct {
 	OCSPStatus       int           // OCSP endpoint answers this HTTP status (outage)
 	CRLStatus        int           // CRL endpoint answers this HTTP status (outage)
 	CRLStale         bool          // the CRL's nextUpdate has passed
+	GarbageOCSP      bool          // OCSP answers 200 with bytes that are not a response
+	GarbageCRL       bool          // the CRL endpoint answers 200 with bytes that are not a CRL
 }
 
 type revoked struct {
@@ -139,6 +141,10 @@ func (r *Revocation) serveCRL(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(f.CRLStatus)
 		return
 	}
+	if f.GarbageCRL {
+		_, _ = w.Write([]byte("not a crl"))
+		return
+	}
 	now := time.Now().UTC()
 	next := now.Add(24 * time.Hour)
 	if f.CRLStale {
@@ -162,6 +168,10 @@ func (r *Revocation) serveOCSP(w http.ResponseWriter, req *http.Request) {
 	r.mu.Unlock()
 	if f.OCSPStatus != 0 {
 		w.WriteHeader(f.OCSPStatus)
+		return
+	}
+	if f.GarbageOCSP {
+		_, _ = w.Write([]byte("not an ocsp response"))
 		return
 	}
 	// /ocsp/<issuer> with a POSTed request, or /ocsp/<issuer>/<base64 request>.
