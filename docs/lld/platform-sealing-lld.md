@@ -7,7 +7,7 @@
 | Document type | Low-Level Design (LLD) |
 | Component | `platform-sealing` (shared Go library: sealing of records and PDFs with a per-tenant transit signing key, and RFC 3161 timestamping) |
 | Go module | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` (`go 1.26.0`, `toolchain go1.26.11`, as `platform-audit`). `v0.x` until two adopters run it in production (§13.1) |
-| Status | **Draft, rev 1.5 (2026-12-10). Not implemented.** This document specifies a library that does not exist yet. It is an extraction of code the Tender Service already runs (Appendix A) |
+| Status | **Draft, rev 1.8 (2026-12-11). Not implemented.** This document specifies a library that does not exist yet. It is an extraction of code the Tender Service already runs (Appendix A) |
 | Origin | Tender LLD §7.4.1 and open items §16.16 (key service) and §16.17 (timestamp service, item B8). Tender asked Platform and IAM who should own signing and timestamping. IAM answered on 2026-12-10: a shared library, not an IAM service (§1.2) |
 | Contract owners | Tender Service LLD §7.4.1, §16.16 and §16.17 define the first adopter's contract. The OpenBao transit mount, per-tenant keys, certificates and policies are Platform's (§2.2). This library implements those contracts and never redefines them. Where this LLD and the Tender LLD disagree on what the Tender Service needs, the Tender LLD wins and the gap is recorded in §16 |
 | Governing standard | Enterprise Platform Observability Standard ([`docs/observability/README.md`](../observability/README.md)) |
@@ -19,6 +19,9 @@
 
 | Rev | Date | Change |
 |---|---|---|
+| 1.8 | 2026-12-11 | **SL-D-8 recorded** (§1.11): OpenBao over its own end-to-end HTTPS (servers outside the mesh, CA pinned by `OPENBAO_CA_FILE`); TSA through Istio mTLS with an `AuthorizationPolicy` (`TSA_MESH_MTLS`). §5.3, §5.5, §5.6, §6.2, §10.1, §12, §16 (SL-OQ-17), §17.2, §18.3 aligned |
+| 1.7 | 2026-12-11 | Augmenter transport aligned with Istio (augmenter LLD rev 0.3): `AUGMENTER_URL` is plain `http://` to the in-mesh service and Istio provides mTLS; `augment.Config.MeshMTLS` must be set to allow it outside local environments (§5.6a, §10.1) |
+| 1.6 | 2026-12-10 | EU DSS pinned to 6.5.1 (augmenter LLD rev 0.2). EU DSS defaults `includeVRIDictionary` to `false`: the augmenter sets it `true` to meet §7.5.2, and the SL-R-1 spike runs with the same settings (6.5.1, explicit PDFBox factory, VRI on) |
 | 1.5 | 2026-12-10 | **Accepted risk SL-R-1 recorded** (§16.4): the exact objects stock EU DSS appends during B-LT augmentation are unverified; closed by an EU DSS spike in §19.1 step 3 before the §7.5.4 checker is implemented. §7.5.2, §7.5.4 and §19.1 reference it |
 | 1.4 | 2026-12-10 | Confirmed: Sigstore TSA endpoint `POST /api/v1/timestamp` (and `GET /api/v1/timestamp/certchain`); OpenBao transit has no CSR endpoint, so certificates for transit-held keys are requested with a CSR built outside OpenBao and signed through transit `sign` (§10.5, SL-OQ-1, SL-OQ-2). `transit.Client.CryptoSigner` added for provisioning tools |
 | 1.3 | 2026-12-10 | SL-OQ-21 and SL-OQ-22 recommendations agreed: Legal confirms the EU DSS licence from the pinned release; Platform owns `platform-pades-augmenter`, writes its LLD, and exposes the thin `POST /v1/extend` API. §1.10 and §16 updated |
@@ -234,7 +237,7 @@ Sealing keys are **ECDSA P-256** transit keys, signing SHA-256 digests, with ASN
 | Name | `platform-pades-augmenter` (agreed, SL-OQ-22) |
 | Owner | Platform (agreed, SL-OQ-22). Platform writes the augmenter's own LLD |
 | Runtime | A stateless Java service on AWS EKS, in the same cluster as its callers, built on the EU DSS library at a pinned release |
-| Interface | A thin Platform API in front of EU DSS (agreed, SL-OQ-22): `POST /v1/extend`, `Content-Type: application/pdf` in and out (B-T in, B-LT out), over HTTPS with mTLS workload identity. Errors are a structured JSON body with `code` `revoked`, `evidence_unavailable` or `bad_input` (and the chain, `signer` or `tsa`, for `revoked`). The library never depends on EU DSS's own REST shapes |
+| Interface | A thin Platform API in front of EU DSS (agreed, SL-OQ-22): `POST /v1/extend`, `Content-Type: application/pdf` in and out (B-T in, B-LT out), over Istio mTLS (sidecar to sidecar; the application uses plain HTTP to its sidecar, augmenter LLD §4.1, §10.4). Errors are a structured JSON body with `code` `revoked`, `evidence_unavailable` or `bad_input` (and the chain, `signer` or `tsa`, for `revoked`). The library never depends on EU DSS's own REST shapes |
 | Evidence policy | Configured to meet §7.5.1 and §7.5.2: OCSP for both leaves produced at or after the signature time, the Root CRL for the intermediates, a VRI per signature, PKI URLs only under Platform's prefixes |
 | Trust | The service's trusted list holds the Platform Root only (the same roots as the signing and timestamp bundles) |
 | Data handling | Receives whole PDFs, which are tender documents. No persistence, no request or response bodies in logs, traces or metrics, in-memory only for one call, size limit equal to `WithMaxPDFSize`. Reachable only from adopter namespaces (network policy) |
@@ -247,6 +250,30 @@ Sealing keys are **ECDSA P-256** transit keys, signing SHA-256 digests, with ASN
 - A new production dependency: if the augmenter is down, no PDF can be sealed (§20.3). Its availability target must match the TSA's.
 - The library does not trust the augmenter. A faulty or compromised augmenter cannot forge a signature (it holds no key) and cannot change the signed revision without detection (§7.5.4); at worst it can refuse service or return invalid evidence, which the library rejects.
 - Running Java adds operational cost (JVM sizing, patching, CVE scanning) for Platform.
+
+### 1.11 Decision SL-D-8: Transport security to OpenBao and the TSA
+
+**Decision.** The library reaches **OpenBao over its own HTTPS, end to end**, and reaches the **TSA (and the augmenter) through Istio mTLS**. Recorded 2026-12-11, before either OpenBao or the TSA is deployed.
+
+| Dependency | Transport | Caller authorization | Library setting |
+|---|---|---|---|
+| OpenBao (transit, KV, Kubernetes auth) | Native TLS terminated **by OpenBao itself**. OpenBao server pods are **excluded from Istio sidecar injection**. A meshed client's sidecar passes the TLS connection through untouched | OpenBao Kubernetes-auth roles and policies (§10.1), plus a NetworkPolicy limiting ingress to adopter and Platform namespaces | `transit.Config.Addr` is `https://` outside local environments; `transit.Config.CAFile` (`OPENBAO_CA_FILE`) pins OpenBao's server CA |
+| Sigstore TSA | Istio mTLS, STRICT, sidecar to sidecar. The library sends plain HTTP to its own sidecar | Istio `AuthorizationPolicy` on the TSA allowing only adopter ServiceAccount principals to `POST /api/v1/timestamp` | `tsa.Config.MeshMTLS` and `pades.Config.TSAMeshMTLS` (`TSA_MESH_MTLS`); `TSA_URL` is `http://…/api/v1/timestamp` |
+| Augmenter | As above (SL-D-7, augmenter LLD §10.4) | As above | `augment.Config.MeshMTLS` (`AUGMENTER_MESH_MTLS`) |
+
+**Rationale.**
+
+- **OpenBao traffic carries secrets.** The Kubernetes-auth login carries the pod's ServiceAccount token, every call carries an OpenBao client token, and the signing calls cover every tenant key. With TLS terminated by OpenBao, only the client and OpenBao see them. Under Istio, each sidecar would see them in plaintext, so a compromised proxy or node could read them. OpenBao is the platform's root of trust, so no extra component is added to its path.
+- **OpenBao's own clustering** (HA request forwarding, Raft, unseal) uses its own TLS and is a known source of trouble behind sidecars.
+- **The TSA's transport protects little; its access does.** A request carries only a digest, and the library checks every reply (signature chain, nonce, imprint, policy, §7.3), so a tampered reply fails whatever the transport. What the TSA lacks is caller authorization: Sigstore's TSA has none of its own, so without the mesh anything that can reach it gets platform-signed timestamps. Istio's `AuthorizationPolicy` adds that, and the augmenter needs no TSA access.
+- **Speed is not a factor.** Two sidecar hops add a few milliseconds; a TLS handshake per connection is amortised by keep-alive. Both are noise against the 1 s transit and 2 s TSA budgets.
+- **Side effect for SL-OQ-17.** With the TSA in the mesh, `pdfsign`'s own timestamp request also gets mTLS and authorization from the sidecar, whatever HTTP client `pdfsign` uses. The egress-mTLS concern in SL-OQ-17 no longer applies; its deadline, retry and nonce questions still do.
+
+**Requirements on Platform.**
+
+- OpenBao's server certificate comes from a CA **outside** OpenBao (for example cert-manager with a private issuer), so OpenBao never depends on itself to start. That CA is distributed to adopters as `OPENBAO_CA_FILE`.
+- OpenBao server pods carry `sidecar.istio.io/inject: "false"`.
+- The TSA runs with Istio injection, `PeerAuthentication` STRICT, and an `AuthorizationPolicy` listing the adopter principals per environment.
 
 ---
 
@@ -487,7 +514,8 @@ type Config struct {
     TokenFile          string        // static token for local dev; empty = Kubernetes auth
     Timeout            time.Duration // one call; default 1 s
     Retries            int           // default 1
-    HTTPClient         *http.Client  // optional; the caller sets mTLS and proxy
+    CAFile             string        // OPENBAO_CA_FILE; OpenBao's server CA (SL-D-8). Required outside local environments
+    HTTPClient         *http.Client  // optional; proxy settings. Its TLS config gets the CAFile pool if it has none
 }
 
 func New(cfg Config, opts ...Option) (*Client, error)
@@ -587,6 +615,7 @@ const (
 type Config struct {
     SealTimeout   time.Duration // bounds the whole seal; default 12 s (B-LT augmentation, §21.1)
     TSAURL        string
+    TSAMeshMTLS   bool          // TSA_MESH_MTLS; same rule as tsa.Config.MeshMTLS (SL-D-8)
     TSAPolicyOID  string        // required; the Platform TSA policy (§7.3 rule 4)
     TSABundle     *trust.Bundle // timestamp bundle (§4.4)
     SigningBundle *trust.Bundle // signing bundle (§4.4); nil only in local environments
@@ -638,7 +667,8 @@ func (v *Verifier) VerifyPDF(ctx context.Context, tenant uuid.UUID, keyVersion i
 
 ```go
 type Config struct {
-    URL          string        // https outside local environments
+    URL          string        // http:// to the in-mesh TSA when MeshMTLS (SL-D-8), else https
+    MeshMTLS     bool          // TSA_MESH_MTLS; Istio sidecar provides mTLS. Required for an http URL outside local environments
     Bundle       *trust.Bundle // timestamp bundle (§4.4)
     PolicyOID    string        // required; checked on every token (§7.3 rule 4)
     Timeout      time.Duration // default 2 s
@@ -657,7 +687,8 @@ func New(cfg Config, opts ...Option) (*Client, error) // implements seal.Stamper
 
 ```go
 type Config struct {
-    URL        string        // AUGMENTER_URL; https, mTLS through HTTPClient
+    URL        string        // AUGMENTER_URL; http:// to the in-mesh service when MeshMTLS, else https
+    MeshMTLS   bool          // AUGMENTER_MESH_MTLS; true when an Istio sidecar provides mTLS. Required for an http URL outside local environments
     Timeout    time.Duration // one call; default 3 s
     Retries    int           // default 1; network error or 5xx only
     MaxBytes   int64         // request and response limit; default = WithMaxPDFSize + 1 MiB
@@ -727,8 +758,8 @@ There is no global singleton for sealers or clients. Adopters construct them in 
 ### 6.2 Initialisation algorithm
 
 1. Load the timestamp bundle and the signing bundle (`trust.LoadBundle`). An unreadable or empty bundle, or a missing signing bundle in `staging` or `prod`, is a startup error, never a runtime one (SL-INV-3).
-2. Build `transit.New(cfg)`. It validates templates (each contains `{tenant_id}`), mount, address (HTTPS outside local environments) and auth settings. It does **not** call OpenBao at construction.
-3. Build `tsa.New(cfg)`. It validates the URL (HTTPS in non-local environments), the bundle and the policy OID.
+2. Build `transit.New(cfg)`. It validates templates (each contains `{tenant_id}`), mount, address (HTTPS outside local environments, and a CA file, SL-D-8) and auth settings. It does **not** call OpenBao at construction.
+3. Build `tsa.New(cfg)`. It validates the URL (HTTPS in non-local environments, or HTTP with `MeshMTLS`, SL-D-8), the bundle and the policy OID.
 4. Build `seal.NewRecordSealer(transit, tsa)`, `seal.NewVerifier(transit, opts)`, `pades.New(transit, transit, cfg)` and `pades.NewVerifier(transit, opts)`. Each returns an error on bad input.
 5. Optionally call `sealing.InitMetrics()` (§5.9; identity and registerer come from `platform-gincommon`); it returns `RegistrationWarning`s and never fails startup.
 6. Optionally call `sealing.Probe` (§5.9, §20.1) to check reachability at startup without sealing anything.
@@ -834,6 +865,8 @@ The augmenter appends **one incremental update** to the B-T PDF and never rewrit
 | DSS dictionary | `/Certs`: one DER certificate per stream (both chains, de-duplicated); `/OCSPs`: one DER `OCSPResponse` per stream; `/CRLs`: one DER CRL per stream; `/VRI` |
 | VRI dictionary | One entry for the signature, keyed as ISO 32000-2 §12.8.4.4 defines, with `/Cert`, `/OCSP`, `/CRL` (and optionally `/TU`) referencing the DSS streams |
 | Cross-reference | Same form as the previous section, with `/Prev`, and a new trailer |
+
+**VRI is required in the output.** EU DSS 6.x writes no VRI unless `PAdESSignatureParameters.setIncludeVRIDictionary(true)` is set; the augmenter sets it (augmenter LLD §6.1).
 
 Rules: the update holds only the new catalog object, the DSS and VRI dictionaries and their streams; DER content is stored as received; VRI is written for reader compatibility, but the library's verifier does not depend on it. The library disables `pdfsign`'s own revocation embedding, where present, because it would change the signed bytes (SL-P5; confirmed in the SL-OQ-17 spike).
 
@@ -1150,9 +1183,9 @@ The library never retries a `sign` call after a response arrived (a repeated sig
 | Boundary | Trust |
 |---|---|
 | Adopter → library | In-process. The caller is trusted to pass the right tenant id. The library cannot check authorization (§2.2) |
-| Library → OpenBao | Workload identity (Kubernetes auth, ServiceAccount token), TLS to `OPENBAO_ADDR`. The role may `sign` and read keys and the chain path. It may not export, rewrap or delete (Tender LLD §16.16 item 3) |
-| Library → timestamp service | Workload identity at the mesh/egress layer. No user identity. TLS to `TSA_URL` |
-| Library → augmentation service | mTLS workload identity, in-cluster only. The service receives the B-T PDF and returns B-LT; its output is checked, never trusted (§7.5.4). It holds no key |
+| Library → OpenBao | Workload identity (Kubernetes auth, ServiceAccount token) over **TLS terminated by OpenBao itself**, server CA pinned (`OPENBAO_CA_FILE`); no sidecar on the OpenBao servers (SL-D-8). The role may `sign` and read keys and the chain path. It may not export, rewrap or delete (Tender LLD §16.16 item 3) |
+| Library → timestamp service | Istio mTLS (STRICT) sidecar to sidecar; the TSA's `AuthorizationPolicy` admits only adopter ServiceAccounts (SL-D-8). No user identity. Reply integrity rests on the library's token checks (§7.3), not on the transport |
+| Library → augmentation service | Istio mTLS (STRICT) between the adopter's sidecar and the augmenter's; the augmenter's `AuthorizationPolicy` admits only adopter ServiceAccounts. The library sends plain HTTP to its own sidecar (`MeshMTLS`). In-cluster only. The service receives the B-T PDF and returns B-LT; its output is checked, never trusted (§7.5.4). It holds no key |
 | Augmentation service → Platform PKI | Only URLs under Platform's prefixes (its configuration plus egress policy). Responses are trusted only through their signatures |
 | Timestamp token | Trusted only if it chains to the configured bundle (§7.3) |
 | Key service | Trusted to hold the private key and return signatures. A compromised key service can forge seals: this is Platform's boundary |
@@ -1167,6 +1200,8 @@ The library never retries a `sign` call after a response arrived (a repeated sig
 | Tampered PDF after sealing | CMS signature covers the PDF byte ranges; `VerifyPDF` re-checks |
 | Tenant confusion (sealing under another tenant's key) | Key name derives from the tenant id; the adopter must pass the right id. Platform's per-tenant policy limits blast radius where it can |
 | Token theft from memory | Token is memory-only, never logged; short lease; role has no export right |
+| Token or ServiceAccount JWT read in transit by a compromised proxy | OpenBao TLS terminates in OpenBao, not in a sidecar (SL-D-8) |
+| Unauthorized use of the TSA to obtain platform-signed timestamps | Istio `AuthorizationPolicy` on the TSA (SL-D-8) |
 | Algorithm downgrade | The PDF signer refuses any hash other than SHA-256; v0 supports one key type, checked on the `keys` response and on every public key read |
 | PDF signed with a foreign certificate plus a genuine platform timestamp | `VerifyPDF` requires the leaf key to equal the tenant's transit key for the version, and the leaf to chain to the signing bundle (SL-INV-9) |
 | Shadow attack or content appended after signing | `/ByteRange` covers the signed revision; only one DSS-only update may follow, checked object by object (SL-INV-11) |
@@ -1270,10 +1305,12 @@ The library takes explicit `Config` structs. `pkg/config.FromEnv()` is an **opti
 
 | Variable | Used by | Status |
 |---|---|---|
-| `OPENBAO_ADDR` | `transit.Config.Addr` | Exists in Tender (LLD §16.16) |
+| `OPENBAO_ADDR` | `transit.Config.Addr` | Exists in Tender (LLD §16.16). `https://` outside local environments (SL-D-8) |
+| `OPENBAO_CA_FILE` | `transit.Config.CAFile` | Proposed (SL-D-8). Required outside local environments |
 | `TRANSIT_MOUNT` | `transit.Config.Mount` | Exists in Tender |
 | `TRANSIT_SEALING_KEY_TEMPLATE` | `transit.Config.SealingKeyTemplate` | Exists in Tender |
-| `TSA_URL` | `tsa.Config.URL`, `pades.Config.TSAURL` | Exists in Tender |
+| `TSA_URL` | `tsa.Config.URL`, `pades.Config.TSAURL` | Exists in Tender. `http://<tsa-service>/api/v1/timestamp` in mesh environments (SL-D-8) |
+| `TSA_MESH_MTLS` | `tsa.Config.MeshMTLS`, `pades.Config.TSAMeshMTLS` | Proposed (SL-D-8). `true` in every mesh environment |
 | `TSA_TRUST_BUNDLE_FILE` | — | Exists in Tender. **Replaced** by the two variables below; `FromEnv` accepts it for one minor release as the roots file and logs a deprecation warning |
 | `TSA_TRUST_BUNDLE_ROOTS_FILE`, `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` | `trust.LoadBundle` (timestamp bundle) | Proposed. Platform `root.pem` and TSA `intermediate.pem` (SL-D-1) |
 | `SEALING_TRUST_BUNDLE_ROOTS_FILE`, `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE` | `trust.LoadBundle` (signing bundle) | Proposed (SL-OQ-3). Required in `staging` and `prod` |
@@ -1281,7 +1318,8 @@ The library takes explicit `Config` structs. `pkg/config.FromEnv()` is an **opti
 | `TSA_MAX_CLOCK_SKEW` | `MaxClockSkew` | Proposed. Default `5m` |
 | `TRANSIT_TIMEOUT`, `TRANSIT_RETRIES`, `TSA_TIMEOUT`, `TSA_RETRIES` | `Config.Timeout`, `Config.Retries` | Proposed. Defaults below |
 | `SEALING_MAX_PDF_BYTES`, `SEALING_MAX_MARK_BYTES`, `SEALING_FIELD_LIMIT_BYTES` | `pades` options | Proposed. Defaults 64 MiB, 512 KiB, 256 |
-| `AUGMENTER_URL` | `augment.Config.URL` | Proposed. Platform supplies it per environment (SL-OQ-22). Required |
+| `AUGMENTER_URL` | `augment.Config.URL` | Proposed. Platform supplies it per environment, for example `http://platform-pades-augmenter.<ns>.svc.cluster.local:8080/v1/extend` (SL-OQ-22). Required |
+| `AUGMENTER_MESH_MTLS` | `augment.Config.MeshMTLS` | Proposed. `true` in every mesh environment; an `http` URL is refused at startup outside local environments unless it is set |
 | `AUGMENTER_TIMEOUT`, `AUGMENTER_RETRIES` | `augment.Config` | Proposed. Defaults `3s`, `1`. PKI URL prefixes are the augmenter's configuration, not the library's |
 | `TRANSIT_SEALING_CHAIN_PATH_TEMPLATE` | `transit.Config.ChainPathTemplate` | **Proposed name.** Tender has the field `ChainPathTemplate` in its adapter config; confirm its env name in Tender before adopting |
 | `OPENBAO_AUTH_ROLE`, `OPENBAO_TOKEN_FILE` | `transit.Config` | **Proposed names.** Confirm against Tender |
@@ -1412,7 +1450,7 @@ Rev 1.0 gives a recommended answer for every item. An item marked **Resolved** i
 | SL-OQ-8 | Build `cmd/sealverify` (offline verifier for a `Seal` JSON or a sealed PDF) for auditors and operators? | Platform, Tender | **Recommended: yes, in `v0.2`.** Inputs: a `Seal` JSON (§4.1), an `Anchor` JSON or a PDF; the bundle files; a public-key or certificate archive for the archive key source (§5.3). No network. Exit code 0 for valid, 1 for `ErrVerification` with its reason, 2 for bad input | The tool ships with a README |
 | SL-OQ-10 | `digitorus/pkcs7` and `digitorus/timestamp` are pinned to pseudo-versions. Pin to released tags, or vendor-review each bump? | Platform | **Recommended.** Use a released tag where one exists. Otherwise keep the pseudo-version, serve it through the organisation's Go module proxy so it stays available, and review the source diff on every bump (Renovate PR, plus the `govulncheck` and `fuzz-smoke` gates). Written into `CONTRIBUTING.md` | The policy is in `CONTRIBUTING.md` |
 | SL-OQ-16 | **New.** How do public keys and certificates stay available after Platform destroys a tenant key at departure, or raises `min_available_version`, so that existing seals stay verifiable? | Platform, Tender | **Recommended.** Before any key version becomes unreadable, the departure or trim job exports each version's public key (from `keys/<name>`) and its certificate chain to a write-once archive (S3 Object Lock, as Audit Log uses) under `<tenant_id>/<version>.pem`. Adopters verify old evidence with `transit.NewArchiveKeySource` (§5.3). Public keys are not secret, so the archive needs integrity, not confidentiality | The archive step is in Platform's departure runbook |
-| SL-OQ-17 | **New.** Does `pdfsign`'s timestamp request honour the injected `HTTPClient`, the context deadline, retry and a nonce? If not, should the PDF path switch to "sign, then attach the token from the library's own `tsa.Client`"? | Library maintainers | **Recommended.** Read the pinned `pdfsign` code during extraction (§19.1 step 3) and record the answer in §7.4. Keep `pdfsign`'s request for v0, because changing it alters the output bytes (SL-P5); the step 9 checks already make its token trustworthy. Move to the library's own request only if mTLS egress is mandatory for the TSA, and do it as a new seal format version | **Priority: Medium. Does not block implementation.** Resolved during the implementation spike or dependency evaluation (§19.1 step 3), before the first production integration. Closes when the answer is recorded in §7.4. If the answer requires the library to request the PDF timestamp itself, that is a new `Seal.Version` once sealed formats are frozen at `v0.1.0` (§13.1), so resolving it before `v0.1.0` is cheaper |
+| SL-OQ-17 | **New.** Does `pdfsign`'s timestamp request honour the injected `HTTPClient`, the context deadline, retry and a nonce? If not, should the PDF path switch to "sign, then attach the token from the library's own `tsa.Client`"? | Library maintainers | **Recommended.** Read the pinned `pdfsign` code during extraction (§19.1 step 3) and record the answer in §7.4. Keep `pdfsign`'s request for v0, because changing it alters the output bytes (SL-P5); the step 9 checks already make its token trustworthy. With the TSA in the Istio mesh (SL-D-8), `pdfsign`'s request gets mTLS and authorization from the sidecar whatever client it uses, so mTLS egress is no longer a reason to change; only the deadline, retry and nonce answers remain. Move to the library's own request only if those answers require it, and do it as a new seal format version | **Priority: Medium. Does not block implementation.** Resolved during the implementation spike or dependency evaluation (§19.1 step 3), before the first production integration. Closes when the answer is recorded in §7.4. If the answer requires the library to request the PDF timestamp itself, that is a new `Seal.Version` once sealed formats are frozen at `v0.1.0` (§13.1), so resolving it before `v0.1.0` is cheaper |
 | SL-OQ-21 | **New.** Which licence covers the EU DSS release used by the augmenter (the proposal states Apache-2.0; `esig/dss` has been distributed under LGPL-2.1), and what notices and obligations follow? | Legal, Platform | **Agreed 2026-12-10.** Legal confirms from the pinned release's LICENSE file. If LGPL-2.1: use it unmodified inside the separate service, ship its licence and source offer with the image, and list it in the third-party notices. Either licence allows commercial use | Legal records the licence and the notice text |
 | SL-OQ-22 | **New.** Ownership, LLD and wire contract of `platform-pades-augmenter`: owner, EU DSS release, the API (EU DSS's REST extension endpoint or a thin Platform API), mTLS, sizing, availability target, image patching | Platform | **Agreed 2026-12-10.** Platform owns it and writes a short LLD. A thin Platform API (`POST /v1/extend`, `application/pdf` in and out, structured error with `revoked`, `evidence_unavailable` or `bad_input`) in front of EU DSS, so the library does not depend on EU DSS's own REST shapes (§1.10). Availability target equal to the TSA's; at least two replicas; no persistence | Platform publishes the augmenter LLD and its dev endpoint |
 | SL-OQ-18 | **New.** Lifetime and rotation of sealing certificates relative to key versions | Platform Security | **Recommended.** Sealing certificates are valid for 2 years. Platform rotates the key version at least 60 days before the certificate expires and never re-issues a certificate for an existing version. The `PlatformSealingCertProblem` alert (§11.4) catches a missed rotation | Platform Security confirms the lifetime and the rotation lead time |
@@ -1444,7 +1482,7 @@ Rev 1.0 gives a recommended answer for every item. An item marked **Resolved** i
 
 | ID | Risk | Accepted | Mitigation and closure criterion | Owner |
 |---|---|---|---|---|
-| SL-R-1 | The exact indirect objects and dictionary entries that stock EU DSS (`esig/dss`) appends during PAdES-B-LT augmentation may include serialization artifacts beyond the catalog, `/DSS` and `/VRI` (for example `/Extensions`, `/Info` updates, or `/XRef` and `/ObjStm` streams). If so, the §7.5.4 allowlist would reject genuine augmenter output | 2026-12-10, at the sign-off decision gate | Run a standalone EU DSS spike once against a sample B-T PDF from `pkg/sealtest` during §19.1 step 3; capture the appended incremental update object by object; align §7.5.2 and the §7.5.4 allowlist with the observed output **before** implementing the checker. Closes when the captured output is committed as a test fixture (`test/contract/testdata/eudss-augmented.pdf`) and §7.5.2 is updated. Alignment may add only objects without page, form, annotation or action content (§7.5.2) | Library maintainers |
+| SL-R-1 | The exact indirect objects and dictionary entries that stock EU DSS (`esig/dss`) appends during PAdES-B-LT augmentation may include serialization artifacts beyond the catalog, `/DSS` and `/VRI` (for example `/Extensions`, `/Info` updates, or `/XRef` and `/ObjStm` streams). If so, the §7.5.4 allowlist would reject genuine augmenter output | 2026-12-10, at the sign-off decision gate | Run a standalone EU DSS spike once against a sample B-T PDF from `pkg/sealtest` during §19.1 step 3, with **the augmenter's exact settings**: EU DSS 6.5.1, the PDFBox factory set explicitly, `setIncludeVRIDictionary(true)`, `PAdES_BASELINE_LT` (augmenter LLD §6.1; shared with AUG-OQ-4); capture the appended incremental update object by object; align §7.5.2 and the §7.5.4 allowlist with the observed output **before** implementing the checker. Closes when the captured output is committed as a test fixture (`test/contract/testdata/eudss-augmented.pdf`) and §7.5.2 is updated. Alignment may add only objects without page, form, annotation or action content (§7.5.2) | Library maintainers |
 
 **SL-OQ-1 disposition.** Platform operates a centrally managed RFC 3161 TSA using Sigstore `timestamp-authority` on AWS EKS. TSA signing keys are protected by OpenBao Transit. Platform provides per-environment endpoints, the policy OID, and the root and intermediate certificates that form the verification trust bundle. The TSA certificate chain is issued from OpenBao PKI (Platform Root CA, TSA Intermediate, TSA certificate with a critical `id-kp-timeStamping` EKU) and distributed as `root.pem` and `intermediate.pem`, loaded into separate pools (§4.4). The library only needs a valid token, a trusted chain, the EKU and the policy OID, so the issuer can later change without a library change.
 
@@ -1493,7 +1531,7 @@ func (e *VerifyError) Unwrap() []error // ErrVerification and Err
 
 ### 17.2 Startup errors
 
-Empty or unreadable trust bundle; a self-signed certificate in an intermediates file; no signing bundle in `staging` or `prod`; template without `{tenant_id}`; missing address, mount, URL, policy OID or augmenter URL; a non-HTTPS OpenBao address or TSA URL outside local environments; `TokenFile` set in `staging` or `prod`; a nil signer, stamper, key source or bundle passed to a constructor.
+Empty or unreadable trust bundle; a self-signed certificate in an intermediates file; no signing bundle in `staging` or `prod`; template without `{tenant_id}`; missing address, mount, URL, policy OID or augmenter URL; an `http` augmenter URL outside local environments without `MeshMTLS`; a non-HTTPS OpenBao address or a missing `OPENBAO_CA_FILE` outside local environments; an `http` TSA URL outside local environments without `MeshMTLS`; `TokenFile` set in `staging` or `prod`; a nil signer, stamper, key source or bundle passed to a constructor.
 
 ---
 
@@ -1522,7 +1560,8 @@ Any service that must produce signed evidence may adopt it; no second adopter ha
 | Needs from | What | Owner |
 |---|---|---|
 | Platform | Transit mount, per-tenant keys and chains, policies, Kubernetes auth roles | Platform |
-| Platform | Timestamp service, policy OID, timestamp bundle, egress | Platform |
+| Platform | Timestamp service, policy OID, timestamp bundle, egress; TSA in the mesh with an `AuthorizationPolicy` (SL-D-8) | Platform |
+| Platform | OpenBao server certificate from a CA outside OpenBao, distributed as `OPENBAO_CA_FILE`; OpenBao servers excluded from sidecar injection (SL-D-8) | Platform |
 | Platform Security | Sealing Intermediate CA, sealing certificates, signing bundle (SL-OQ-3, SL-OQ-18) | Platform Security |
 | Platform | Public-key archive before key destruction (SL-OQ-16) | Platform |
 | Platform, Platform Security | OCSP responders for the Sealing and TSA Intermediates, Root CRL, AIA and CDP extensions, PKI URL prefixes per environment (SL-D-6) | Platform |
