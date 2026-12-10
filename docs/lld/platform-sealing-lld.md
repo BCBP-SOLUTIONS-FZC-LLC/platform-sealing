@@ -7,7 +7,7 @@
 | Document type | Low-Level Design (LLD) |
 | Component | `platform-sealing` (shared Go library: sealing of records and PDFs with a per-tenant transit signing key, and RFC 3161 timestamping) |
 | Go module | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` (`go 1.26.0`, `toolchain go1.26.11`, as `platform-audit`). `v0.x` until two adopters run it in production (§13.1) |
-| Status | **Draft, rev 1.8 (2026-12-11). Not implemented.** This document specifies a library that does not exist yet. It is an extraction of code the Tender Service already runs (Appendix A) |
+| Status | **Draft, rev 1.9 (2026-12-11). Not implemented.** This document specifies a library that does not exist yet. It is an extraction of code the Tender Service already runs (Appendix A) |
 | Origin | Tender LLD §7.4.1 and open items §16.16 (key service) and §16.17 (timestamp service, item B8). Tender asked Platform and IAM who should own signing and timestamping. IAM answered on 2026-12-10: a shared library, not an IAM service (§1.2) |
 | Contract owners | Tender Service LLD §7.4.1, §16.16 and §16.17 define the first adopter's contract. The OpenBao transit mount, per-tenant keys, certificates and policies are Platform's (§2.2). This library implements those contracts and never redefines them. Where this LLD and the Tender LLD disagree on what the Tender Service needs, the Tender LLD wins and the gap is recorded in §16 |
 | Governing standard | Enterprise Platform Observability Standard ([`docs/observability/README.md`](../observability/README.md)) |
@@ -19,6 +19,7 @@
 
 | Rev | Date | Change |
 |---|---|---|
+| 1.9 | 2026-12-11 | Implementer's blocking question answered: verification options carry the policy OIDs with the bundle. `seal.TSATrust{Bundle, PolicyOIDs}`; `VerifyOptions.TSABundles` renamed `VerifyOptions.TSA map[TSAProfile]TSATrust` in `pkg/seal` and `pkg/pades`; accepted policy OIDs are a list (old OIDs stay verifiable); `TSA_PREVIOUS_POLICY_OIDS` added. SL-INV-1a, §5.4, §5.5, §8.4, §8.6, §8.7, §12, §17.2, §20.4 aligned |
 | 1.8 | 2026-12-11 | **SL-D-8 recorded** (§1.11): OpenBao over its own end-to-end HTTPS (servers outside the mesh, CA pinned by `OPENBAO_CA_FILE`); TSA through Istio mTLS with an `AuthorizationPolicy` (`TSA_MESH_MTLS`). §5.3, §5.5, §5.6, §6.2, §10.1, §12, §16 (SL-OQ-17), §17.2, §18.3 aligned |
 | 1.7 | 2026-12-11 | Augmenter transport aligned with Istio (augmenter LLD rev 0.3): `AUGMENTER_URL` is plain `http://` to the in-mesh service and Istio provides mTLS; `augment.Config.MeshMTLS` must be set to allow it outside local environments (§5.6a, §10.1) |
 | 1.6 | 2026-12-10 | EU DSS pinned to 6.5.1 (augmenter LLD rev 0.2). EU DSS defaults `includeVRIDictionary` to `false`: the augmenter sets it `true` to meet §7.5.2, and the SL-R-1 spike runs with the same settings (6.5.1, explicit PDFBox factory, VRI on) |
@@ -431,7 +432,7 @@ The library has no database. These are the in-memory types the API exchanges.
 
 Invariant SL-INV-1: `Hash == hex(SHA-256(Canonical))`, and the token's message imprint equals `SHA-256(Signature)`. Both are re-checked by `Verify`.
 
-Invariant SL-INV-1a: in v0 the only valid `TSAProfile` is `platform`. `Verify` looks the profile up in `VerifyOptions.TSABundles` (§5.4), which in v0 holds only `platform`, and returns `ErrInvalidInput` for a profile with no bundle. Adding a profile later (SL-OQ-14) adds a map entry, not an API change.
+Invariant SL-INV-1a: in v0 the only valid `TSAProfile` is `platform`. `Verify` looks the profile up in `VerifyOptions.TSA` (§5.4), which in v0 holds only `platform`, and returns `ErrInvalidInput` for a profile with no entry. Each entry carries both the bundle and the accepted policy OIDs, so a profile cannot be configured with one and not the other. Adding a profile later (SL-OQ-14) adds a map entry, not an API change.
 
 ### 4.2 `PDFSeal` and `PDFSealed`
 
@@ -578,8 +579,14 @@ type RecordSealer struct{ /* unexported */ }
 func NewRecordSealer(s Signer, t Stamper, opts ...Option) (*RecordSealer, error)
 func (r *RecordSealer) Record(ctx context.Context, tenant uuid.UUID, v any) (Seal, error)
 
+// TSATrust is everything a verifier needs to trust one TSA profile's tokens.
+type TSATrust struct {
+    Bundle     *trust.Bundle // timestamp bundle (§4.4)
+    PolicyOIDs []string      // accepted TSA policy OIDs, dotted form; at least one (§7.3 rule 4)
+}
+
 type VerifyOptions struct {
-    TSABundles map[TSAProfile]*trust.Bundle // v0: exactly one entry, TSAPlatform
+    TSA map[TSAProfile]TSATrust // v0: exactly one entry, TSAPlatform
 }
 
 type Verifier struct{ /* unexported */ }
@@ -590,7 +597,7 @@ func (v *Verifier) VerifyAnchor(ctx context.Context, digest []byte, a Anchor) er
 // Options: WithClock(Clock), WithLogger(gincommon logger).
 ```
 
-`Anchor` accepts only a 32-byte digest (a SHA-256 value) and returns `ErrInvalidInput` for any other length, so a SHA-512 value or arbitrary data cannot be anchored by mistake. `NewVerifier` takes a `PublicKeySource`, not a `Signer`, so a verifier cannot sign. The transit `Client` and the archive key source both satisfy it.
+`Anchor` accepts only a 32-byte digest (a SHA-256 value) and returns `ErrInvalidInput` for any other length, so a SHA-512 value or arbitrary data cannot be anchored by mistake. `NewVerifier` returns `ErrConfig` if `VerifyOptions.TSA` is empty, if any entry has a nil `Bundle` or an empty `PolicyOIDs`, or if any OID does not parse as an ASN.1 object identifier. `PolicyOIDs` is a list so that evidence stamped under an earlier Platform policy OID stays verifiable for the retention period; sealing itself uses exactly one OID (`tsa.Config.PolicyOID`, `pades.Config.TSAPolicyOID`). `NewVerifier` takes a `PublicKeySource`, not a `Signer`, so a verifier cannot sign. The transit `Client` and the archive key source both satisfy it.
 
 **Clock.** Time is injectable for tests:
 
@@ -639,7 +646,7 @@ func New(s seal.Signer, c seal.ChainSource, a Augmenter, cfg Config, opts ...Opt
 func (p *PDFSealer) SealPDF(ctx context.Context, tenant uuid.UUID, in PDFSeal) (PDFSealed, error)
 
 type VerifyOptions struct {
-    TSABundles    map[seal.TSAProfile]*trust.Bundle
+    TSA           map[seal.TSAProfile]seal.TSATrust // same type and constructor rules as seal.VerifyOptions (§5.4)
     SigningBundle *trust.Bundle
     AcceptBT      bool // accept a PDF with no DSS (pre-SL-D-6 dev evidence only); default false
 }
@@ -1072,10 +1079,10 @@ sequenceDiagram
 
 `Verify(ctx, tenant, seal)`:
 
-0. Require `seal.Version == 1` and a bundle for `seal.TSAProfile` in `VerifyOptions.TSABundles` (in v0 only `platform`, SL-INV-1a), else `ErrInvalidInput`.
+0. Require `seal.Version == 1` and an entry for `seal.TSAProfile` in `VerifyOptions.TSA` (in v0 only `platform`, SL-INV-1a), else `ErrInvalidInput`.
 1. Recompute `SHA-256(seal.Canonical)` and compare to `seal.Hash` in constant time.
 2. Read the public key of `seal.KeyVersion` (`PublicKey`). Require an `*ecdsa.PublicKey` on P-256, else `signature_invalid`. Verify `seal.Signature` over the digest (`ecdsa.VerifyASN1`).
-3. Parse `seal.Token`; require `HashedMessage == SHA-256(seal.Signature)` and SHA-256; verify the chain to the profile's bundle at the token's time with the critical `TimeStamping` EKU, and the policy OID. The `genTime` skew rule is not applied (it is a request-time rule, §7.3).
+3. Parse `seal.Token`; require `HashedMessage == SHA-256(seal.Signature)` and SHA-256; verify the chain to the profile's `Bundle` at the token's time with the critical `TimeStamping` EKU, and require the token's policy OID to be in the profile's `PolicyOIDs`, else `token_untrusted`. The `genTime` skew rule is not applied (it is a request-time rule, §7.3).
 4. Return nil, or `ErrVerification` as a `*sealerr.VerifyError` with a reason (`hash_mismatch`, `signature_invalid`, `imprint_mismatch`, `token_untrusted`, `key_unavailable`).
 
 `key_unavailable` (the key service cannot be reached, or the version's public key no longer exists) is distinct from the other reasons, so an adopter does not report a sealed record as tampered because of an outage.
@@ -1111,13 +1118,13 @@ sequenceDiagram
 4. Verify the CMS signature over the covered bytes (`digitorus/pkcs7`), SHA-256 only.
 5. **Signer binding.** Read the tenant's public key for `keyVersion` from the `PublicKeySource`; the CMS leaf certificate's public key must equal it, else `signature_invalid`. An unreachable key source is `key_unavailable`.
 6. **Signing chain.** When `SigningBundle` is set, the leaf must chain through the embedded certificates, the DSS certificates and the bundle's intermediates to a bundle root at the token's `genTime`, else `ErrVerification` (`cert_untrusted`).
-7. **Timestamp.** Exactly one signature time-stamp token; imprint equals SHA-256 of the signature value (`imprint_mismatch`); chain to the profile's timestamp bundle at its own time with the critical EKU and the policy OID (`token_untrusted`).
+7. **Timestamp.** Exactly one signature time-stamp token; imprint equals SHA-256 of the signature value (`imprint_mismatch`); chain to the profile's `Bundle` at its own time with the critical EKU, and the token's policy OID in the profile's `PolicyOIDs` (`token_untrusted`).
 8. **Long-term validation** (§7.5.3): chains and revocation evidence from the DSS, at `T`, with no network call (`cert_revoked`, `revocation_missing`). Skipped only for a B-T PDF accepted through `AcceptBT`, which then uses the step 6 and 7 checks alone.
 9. Return a `VerifyResult` with the dictionary fields, the parsed `Attributes`, the token time, `Level` and `ValidatedAt`.
 
 ### 8.7 Anchor verification (`Verifier.VerifyAnchor`)
 
-`VerifyAnchor(ctx, digest, a)` requires a 32-byte digest (`ErrInvalidInput`), a bundle for `a.TSAProfile`, a token whose imprint equals `digest` with SHA-256 (`imprint_mismatch`), whose serial and `genTime` equal `a.Serial` and `a.At` (`token_untrusted`), and whose chain, EKU and policy pass at the token's time (`token_untrusted`). It needs no key source.
+`VerifyAnchor(ctx, digest, a)` requires a 32-byte digest (`ErrInvalidInput`), an entry for `a.TSAProfile` in `VerifyOptions.TSA`, a token whose imprint equals `digest` with SHA-256 (`imprint_mismatch`), whose serial and `genTime` equal `a.Serial` and `a.At` (`token_untrusted`), and whose chain (to the entry's `Bundle`), EKU and policy OID (in the entry's `PolicyOIDs`) pass at the token's time (`token_untrusted`). It needs no key source.
 
 ---
 
@@ -1314,7 +1321,8 @@ The library takes explicit `Config` structs. `pkg/config.FromEnv()` is an **opti
 | `TSA_TRUST_BUNDLE_FILE` | — | Exists in Tender. **Replaced** by the two variables below; `FromEnv` accepts it for one minor release as the roots file and logs a deprecation warning |
 | `TSA_TRUST_BUNDLE_ROOTS_FILE`, `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` | `trust.LoadBundle` (timestamp bundle) | Proposed. Platform `root.pem` and TSA `intermediate.pem` (SL-D-1) |
 | `SEALING_TRUST_BUNDLE_ROOTS_FILE`, `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE` | `trust.LoadBundle` (signing bundle) | Proposed (SL-OQ-3). Required in `staging` and `prod` |
-| `TSA_POLICY_OID` | `tsa.Config.PolicyOID`, `pades.Config.TSAPolicyOID` | Proposed. Platform supplies it per environment (SL-OQ-1) |
+| `TSA_POLICY_OID` | `tsa.Config.PolicyOID`, `pades.Config.TSAPolicyOID`; first entry of `TSATrust.PolicyOIDs` for `platform` | Proposed. Platform supplies it per environment (SL-OQ-1). The only OID requested and checked at seal time |
+| `TSA_PREVIOUS_POLICY_OIDS` | Further entries of `TSATrust.PolicyOIDs` for `platform` | Proposed. Optional, comma-separated. Earlier policy OIDs, kept for the retention period so older evidence still verifies; never used at seal time |
 | `TSA_MAX_CLOCK_SKEW` | `MaxClockSkew` | Proposed. Default `5m` |
 | `TRANSIT_TIMEOUT`, `TRANSIT_RETRIES`, `TSA_TIMEOUT`, `TSA_RETRIES` | `Config.Timeout`, `Config.Retries` | Proposed. Defaults below |
 | `SEALING_MAX_PDF_BYTES`, `SEALING_MAX_MARK_BYTES`, `SEALING_FIELD_LIMIT_BYTES` | `pades` options | Proposed. Defaults 64 MiB, 512 KiB, 256 |
@@ -1474,7 +1482,7 @@ Rev 1.0 gives a recommended answer for every item. An item marked **Resolved** i
 
 | ID | Question | Decision for v0 | Reopens when |
 |---|---|---|---|
-| SL-OQ-14 | Per-plan publicly trusted or eIDAS-qualified TSA profiles: named profiles registered once, per-call selection, per-profile `TSAURL`, credentials and egress | Not built. The v0 API already takes `map[TSAProfile]*trust.Bundle` in `VerifyOptions` (§5.4, §5.5), so adding a profile is a map entry and a new `TSAProfile` value, not a breaking change | The first customer contract requires public or qualified timestamps |
+| SL-OQ-14 | Per-plan publicly trusted or eIDAS-qualified TSA profiles: named profiles registered once, per-call selection, per-profile `TSAURL`, credentials and egress | Not built. The v0 API already takes `map[TSAProfile]TSATrust` in `VerifyOptions` (§5.4, §5.5), so adding a profile is a map entry (bundle and policy OIDs) and a new `TSAProfile` value, not a breaking change | The first customer contract requires public or qualified timestamps |
 | SL-OQ-15 | Algorithm agility (SL-D-4) | Not built. Rule fixed now: a new algorithm means `Seal.Version = 2` plus an explicit `HashAlg` field (for example `"sha-384"`), never implied by the version alone. The first candidate is SHA-384 with ECDSA P-384, enabled only after the TSA and transit both support it | A regulatory or customer requirement for a stronger algorithm |
 | SL-OQ-20 | **New.** Archive timestamps (PAdES-B-LTA) for PDFs, and long-term evidence for record seals and anchors (their TSA chain's revocation evidence stored next to the `Seal`) | Not built. B-LT (SL-D-6) keeps PDFs verifiable after certificate expiry while the TSA's algorithms stay sound. EU DSS supports B-LTA extension, so the augmenter can provide it (SL-D-7). The adopter-scheduled B-LTA job adds a document timestamp and refreshed DSS before the TSA or CA certificate expires; it is an incremental update, so it needs SL-INV-11 extended to allow it. Legal's retention period sets the schedule | Before the first TSA or Root certificate is within 2 years of expiry, or Legal requires it |
 
@@ -1531,7 +1539,7 @@ func (e *VerifyError) Unwrap() []error // ErrVerification and Err
 
 ### 17.2 Startup errors
 
-Empty or unreadable trust bundle; a self-signed certificate in an intermediates file; no signing bundle in `staging` or `prod`; template without `{tenant_id}`; missing address, mount, URL, policy OID or augmenter URL; an `http` augmenter URL outside local environments without `MeshMTLS`; a non-HTTPS OpenBao address or a missing `OPENBAO_CA_FILE` outside local environments; an `http` TSA URL outside local environments without `MeshMTLS`; `TokenFile` set in `staging` or `prod`; a nil signer, stamper, key source or bundle passed to a constructor.
+Empty or unreadable trust bundle; a self-signed certificate in an intermediates file; no signing bundle in `staging` or `prod`; template without `{tenant_id}`; missing address, mount, URL, policy OID or augmenter URL; an empty `VerifyOptions.TSA`, an entry with a nil bundle or no policy OID, or an unparsable OID; an `http` augmenter URL outside local environments without `MeshMTLS`; a non-HTTPS OpenBao address or a missing `OPENBAO_CA_FILE` outside local environments; an `http` TSA URL outside local environments without `MeshMTLS`; `TokenFile` set in `staging` or `prod`; a nil signer, stamper, key source or bundle passed to a constructor.
 
 ---
 
@@ -1630,6 +1638,7 @@ Sealing is intentionally **not fail-open**: a seal without a trusted time or a t
 
 - **Key rotation** is Platform's, in this order: rotate the transit key; issue the certificate for the new version from the Sealing Intermediate CA; write it to KV with check-and-set; take the OpenBao snapshot. Record seals use the new version at once. PDF seals keep using the previous version until the new chain is present and valid, then switch with no restart (§7.2). Rotate at least 60 days before the current certificate expires (SL-OQ-18).
 - **Key trimming or destruction**: export every affected version's public key and chain to the archive first (SL-OQ-16).
+- **TSA policy OID change:** set the new OID as `TSA_POLICY_OID` and move the old one to `TSA_PREVIOUS_POLICY_OIDS`; keep it there for the retention period, as with old roots.
 - **Bundle rotation** (timestamp or signing): add the new root or intermediate to the matching file, restart the adopter, then remove the old one only once no evidence that must still be verified depends on it. Existing seals verify at the token's own time, so removing an old root makes them unverifiable: in practice old roots stay in the bundle for the retention period Legal sets (SL-OQ-20). B-LT PDFs carry their certificates in the DSS, but the root must still be in the bundle to anchor them.
 
 ---
