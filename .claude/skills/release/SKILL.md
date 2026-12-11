@@ -40,7 +40,7 @@ Check locally:
 ```bash
 RELEASE_TAG=vX.Y.Z bash .github/scripts/verify-changelog-entry.sh   # must pass (an -rc.N may use its base section)
 make tidy mod-verify toolchain-check fmt-check vet lint docs-check metrics-lint test-ci vuln-check fuzz-smoke
-make test-e2e                                                       # or the manual E2E workflow, on the same commit
+make test-e2e                                                       # release.yml runs the e2e suite as a gate too; run it first so the release run is not the first to find a failure
 ```
 
 Grep the gate logs for `shouldn't|FAIL|issues`. Commit `chore(release): vX.Y.Z` with a body like `Moves <entries> from [Unreleased] into [X.Y.Z] - <date>.` and the session's attribution line. Open a pull request **only when the user asks**.
@@ -55,7 +55,7 @@ git tag -a vX.Y.Z -m "vX.Y.Z" <release-sha> && git push origin vX.Y.Z
 
 Tag the merged `chore(release)` commit by its SHA. If library code changed after it, stop and ask: that code is not in the CHANGELOG section. `verify-release-tag.sh` refuses a tag that is not on HEAD of the checkout or not reachable from `origin/main`. Never tag a branch. If `release.yml` is started manually, it must be from `main` or from the tag.
 
-Watch it: `gh run list --workflow release.yml --limit 1`, then `gh run watch <id> --exit-status`. The workflow runs verify → test and quality gates → GitHub Release.
+Watch it: `gh run list --workflow release.yml --limit 1`, then `gh run watch <id> --exit-status`. The workflow runs verify → test, quality, dependency and e2e gates → GitHub Release. The e2e gate pulls the published augmenter image; if it fails because the image cannot be pulled, fix the package access, then re-run the failed jobs.
 
 ## 4. Afterwards
 

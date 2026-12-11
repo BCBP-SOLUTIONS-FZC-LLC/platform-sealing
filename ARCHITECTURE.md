@@ -609,7 +609,7 @@ There is no background goroutine of the library's own: no token renewer, no cach
 | Artefact | Built by | Consumed by |
 |---|---|---|
 | Go module version (`vX.Y.Z` tag on the root module) | `release.yml` | adopting services via `go get` |
-| GitHub Release with the CHANGELOG notes | `release.yml` (`publish`) | humans |
+| GitHub Release with the CHANGELOG notes | `release.yml` (`publish`, after every gate including the end-to-end suite) | humans |
 
 There is no image, no binary and no command line. `test/` and `tools/` are separate Go modules and are not tagged. `go 1.27.0` is forced by `digitorus/pdfsign` and `pkcs7`, so adopters need Go 1.27 (delta #49); sibling Platform modules that are still on 1.26 must move before they import this library.
 

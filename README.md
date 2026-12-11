@@ -441,10 +441,10 @@ SemVer over `pkg/*` ([VERSIONING.md](VERSIONING.md)); history in [CHANGELOG.md](
 
 ### Cutting a release
 
-1. Make sure `main` is green: `make ci`, and the `e2e` job of CI on the same commit (it runs `make test-e2e` against the published augmenter image).
+1. Make sure `main` is green: `make ci` and the `e2e` job of CI on the same commit. `release.yml` runs the e2e suite again at the tag and does not publish if it fails.
 2. Add a `## [X.Y.Z]` section to `CHANGELOG.md` (move the Unreleased entries) and commit it.
 3. Tag the commit on `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`. A pre-release tag such as `vX.Y.Z-rc.1` may use its base version's CHANGELOG section.
-4. `release.yml` verifies that the tag points at HEAD and is reachable from `origin/main`, that the CHANGELOG has a section, then runs the same gates as CI at the tag and creates the GitHub Release.
+4. `release.yml` verifies that the tag points at HEAD and is reachable from `origin/main`, that the CHANGELOG has a section, then runs the same gates as CI at the tag (the end-to-end suite included) and creates the GitHub Release.
 
 ---
 
@@ -457,7 +457,8 @@ Six workflow files; shell logic lives in `.github/scripts/`; every action is pin
 - **`validate-dependencies.yml`** (reusable): OWASP Dependency-Check on the root `go.mod` (CLI at a pinned version and SHA-256, experimental Go analyzer), blocking at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml` (reason, owner, expiry); needs the secret `NVD_API_KEY` and fails without it, by design. Trivy and govulncheck stay the primary gates.
 - **`validate-quality.yml`** (reusable): toolchain pin → module verify → HTML-escape guard → `gofmt` → tidy drift in the three modules → vet → lint (golangci-lint + arch-lint + import checks) → docs-check → `metrics-lint` → `govulncheck`.
 - **`changelog-check.yml`**: PRs touching `internal/`, `pkg/` or `go.mod` must update `CHANGELOG.md`.
-- **`release.yml`** (`v*` tags or manual): `verify` → the CI gates at the tag → `GitHub Release`.
+- **`validate-e2e.yml`** (reusable): the end-to-end suite against the published augmenter image; `ci.yml` calls it after `validate-test`, `release.yml` calls it as a release gate.
+- **`release.yml`** (`v*` tags or manual): `verify` → the CI gates at the tag, the end-to-end suite included → `GitHub Release`.
 - **`e2e.yml`** (manual): the same suite against an augmenter image built from any ref of its repository (input `augmenter_ref`), to try an unreleased augmenter.
 
 **Required repository secrets:** `GO_PRIVATE_TOKEN` (reads the private modules), `NVD_API_KEY` (a free NVD key; `validate-dependencies.yml` fails without it), and, for the `e2e` job, a token that can read the private GHCR package `platform-pades-augmenter` (`CI_REPO_READ_TOKEN` or `GO_PRIVATE_TOKEN` with the packages scope, or the package's Actions access granted to this repository), and, for `e2e.yml`, read access to the augmenter repository. `CI_REPO_READ_TOKEN` is optional; the default token is used without it.

@@ -92,7 +92,7 @@ Dependabot version updates are disabled (`.github/dependabot.yml.disabled`); a b
 | Unit | `test/unit/` | Black-box with the fakes of `pkg/sealtest`; no Docker, no real network |
 | Contract | `test/contract/` | Byte-compat goldens of the library's own output and the observed EU DSS output |
 | Integration | `test/integration/` | A real OpenBao dev container (`-tags=integration`) |
-| E2E | `test/e2e/` | Real OpenBao, Sigstore TSA, PKI and the augmenter image (`make test-e2e`, or the manual **E2E** workflow) |
+| E2E | `test/e2e/` | Real OpenBao, Sigstore TSA, PKI and the augmenter image (`make test-e2e`; the `e2e` job in CI) |
 | Fuzz | `test/unit/` | `FuzzOpenPDF`, `FuzzParseToken` (`make fuzz-smoke`) |
 
 Tests live in `test/`, a separate module, not beside production code. Fixtures are synthetic: never commit a real document, key, signature or token.
@@ -149,8 +149,8 @@ Never log or commit secrets, signatures, tokens or PDF bytes of real documents; 
 
 See **[VERSIONING.md § Maintainer release process](./VERSIONING.md#maintainer-release-process-lld-132)** for the full rules. A maintainer tags; tags are never created by automation or by a contributor's tooling. Short version:
 
-1. All gates pass: `make tidy mod-verify toolchain-check fmt-check vet lint arch-lint docs-check metrics-lint test-ci vuln-check fuzz-smoke`, and the manual **E2E** workflow passes on the same commit.
+1. All gates pass: `make tidy mod-verify toolchain-check fmt-check vet lint arch-lint docs-check metrics-lint test-ci vuln-check fuzz-smoke`, and `make test-e2e` passes (CI runs it on every push, and `release.yml` runs it again at the tag).
 2. Move `[Unreleased]` items to a new `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md`, and fold the entries of LLD Appendix B into the body of the LLD.
 3. A maintainer creates and pushes an annotated tag on `main`: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
-4. `release.yml` verifies that the tag points at HEAD and is reachable from `origin/main` and that the CHANGELOG has a section, runs the CI gates at the tag, and creates the GitHub Release from the CHANGELOG notes.
+4. `release.yml` verifies that the tag points at HEAD and is reachable from `origin/main` and that the CHANGELOG has a section, runs the CI gates at the tag (including the end-to-end suite), and creates the GitHub Release from the CHANGELOG notes.
 5. Tell the adopting teams what changed; a new `Seal.Version` or a Go baseline change needs upgrade notes.
