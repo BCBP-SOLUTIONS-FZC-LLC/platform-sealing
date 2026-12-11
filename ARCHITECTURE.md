@@ -702,7 +702,7 @@ STRIDE analysis of `platform-sealing` as embedded in an adopting service. Every 
 | Help | `make help` | List the targets |
 | Full gate | `make ci` | tidy, fmt-check, vet, lint (golangci + arch-lint), docs-check, metrics-lint, test-ci, vuln-check |
 | Tests | `make test-unit`, `make test-contract`, `make test-ci`, `make race`, `make cover` | Unit and contract, the race + coverage gate, a coverage report |
-| End-to-end | `make test-e2e` | Real OpenBao, TSA, PKI and augmenter image (needs Docker and `AUGMENTER_IMAGE`) |
+| End-to-end | `make test-e2e` | Real OpenBao, TSA, PKI and augmenter image (needs Docker; the image defaults to the published GHCR one, `AUGMENTER_IMAGE` overrides) |
 | E2E cleanup | `make e2e-clean` | Remove `sealing-e2e-*` containers and networks and `test/e2e/.run` |
 | Diagrams | `make docs-check` | Fail when `ARCHITECTURE.md` and the `.mmd` files differ |
 | Metrics | `make metrics-lint` | Registry self-check and inventory drift |

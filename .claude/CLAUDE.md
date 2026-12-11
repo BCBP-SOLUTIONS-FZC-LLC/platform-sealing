@@ -37,7 +37,7 @@ make test            # unit + contract + integration (no race)
 make test-unit       # unit only (no Docker)
 make test-contract   # byte-compat goldens
 make test-integration # real OpenBao dev container (-tags=integration)
-make test-e2e        # docker compose: OpenBao, Sigstore TSA, PKI, real augmenter (-tags=e2e); needs AUGMENTER_IMAGE
+make test-e2e        # docker compose: OpenBao, Sigstore TSA, PKI, real augmenter (-tags=e2e); the image defaults to the published GHCR one (AUGMENTER_IMAGE overrides)
 make test-ci         # unit + integration + contract with -race, merged coverage, the 98% gate (pkg/ and internal/core/)
 make race            # the three suites with -race, no gate
 make cover / cover-func # coverage HTML / by function (depend on test-ci)
@@ -114,7 +114,7 @@ Deadline (`SEALING_SEAL_TIMEOUT`, default 12s) → bulkhead slot → latest key 
 
 ## Key Environment Variables
 
-Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OPENBAO_AUTH_ROLE`, `TRANSIT_MOUNT`, `TRANSIT_SEALING_KEY_TEMPLATE`, `TRANSIT_SEALING_CHAIN_PATH_TEMPLATE`, `TRANSIT_TIMEOUT`, `TRANSIT_RETRIES`, `OPENBAO_TOKEN_FILE`; `TSA_URL`, `TSA_MESH_MTLS`, `TSA_POLICY_OID`, `TSA_PREVIOUS_POLICY_OIDS`, `TSA_MAX_CLOCK_SKEW`, `TSA_TIMEOUT`, `TSA_RETRIES`, `TSA_TRUST_BUNDLE_ROOTS_FILE`, `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` (`TSA_TRUST_BUNDLE_FILE` is deprecated); `AUGMENTER_URL`, `AUGMENTER_MESH_MTLS`, `AUGMENTER_TIMEOUT`, `AUGMENTER_RETRIES`, `AUGMENTER_MAX_PDF_BYTES`; `SEALING_TRUST_BUNDLE_ROOTS_FILE` (required), `SEALING_ALLOW_NO_SIGNING_BUNDLE` (local only), `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE`, `SEALING_SEAL_TIMEOUT`, `SEALING_MAX_PDF_BYTES`, `SEALING_MAX_MARK_BYTES`, `SEALING_FIELD_LIMIT_BYTES`, `SEALING_MAX_CONCURRENT_SEALS`. The library does not read `APP_ENV` or observability variables: those belong to `platform-gincommon`. E2E: `AUGMENTER_IMAGE` (default `platform-pades-augmenter:dev`).
+Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OPENBAO_AUTH_ROLE`, `TRANSIT_MOUNT`, `TRANSIT_SEALING_KEY_TEMPLATE`, `TRANSIT_SEALING_CHAIN_PATH_TEMPLATE`, `TRANSIT_TIMEOUT`, `TRANSIT_RETRIES`, `OPENBAO_TOKEN_FILE`; `TSA_URL`, `TSA_MESH_MTLS`, `TSA_POLICY_OID`, `TSA_PREVIOUS_POLICY_OIDS`, `TSA_MAX_CLOCK_SKEW`, `TSA_TIMEOUT`, `TSA_RETRIES`, `TSA_TRUST_BUNDLE_ROOTS_FILE`, `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` (`TSA_TRUST_BUNDLE_FILE` is deprecated); `AUGMENTER_URL`, `AUGMENTER_MESH_MTLS`, `AUGMENTER_TIMEOUT`, `AUGMENTER_RETRIES`, `AUGMENTER_MAX_PDF_BYTES`; `SEALING_TRUST_BUNDLE_ROOTS_FILE` (required), `SEALING_ALLOW_NO_SIGNING_BUNDLE` (local only), `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE`, `SEALING_SEAL_TIMEOUT`, `SEALING_MAX_PDF_BYTES`, `SEALING_MAX_MARK_BYTES`, `SEALING_FIELD_LIMIT_BYTES`, `SEALING_MAX_CONCURRENT_SEALS`. The library does not read `APP_ENV` or observability variables: those belong to `platform-gincommon`. E2E: `AUGMENTER_IMAGE` (default the published `ghcr.io/bcbp-solutions-fzc-llc/platform-pades-augmenter:latest`, linux/amd64 only) and `AUGMENTER_PLATFORM`.
 
 ## Test Layout
 

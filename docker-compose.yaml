@@ -61,7 +61,11 @@ services:
       retries: 30
 
   augmenter:
-    image: ${AUGMENTER_IMAGE:-platform-pades-augmenter:dev}
+    # The published image (GHCR). Set AUGMENTER_IMAGE for a local build or a
+    # pinned tag or digest: `latest` moves. The image is linux/amd64 only, so the
+    # platform is pinned: an arm64 host (Apple Silicon) runs it under emulation.
+    image: ${AUGMENTER_IMAGE:-ghcr.io/bcbp-solutions-fzc-llc/platform-pades-augmenter:latest}
+    platform: ${AUGMENTER_PLATFORM:-linux/amd64}
     depends_on:
       pki:
         condition: service_healthy
@@ -74,6 +78,10 @@ services:
       AUGMENTER_TRUST_INTERMEDIATES_FILE: /e2e/pki/intermediates.pem
       AUGMENTER_PKI_CA_FILE: /e2e/pki/root.pem
       AUGMENTER_PKI_URL_PREFIXES: http://pki:8081/
+      # The test PKI is plain http inside the compose network; the published image refuses that unless told (local stacks and tests only).
+      AUGMENTER_PKI_ALLOW_PLAIN_HTTP: "true"
+      # Six seals at once against 4 slots (the default): the default 200 ms wait for a slot is too short on a slow or emulated host (amd64 image on arm64), and the augmenter answers 503 busy by design. Below the 2500 ms request deadline.
+      AUGMENTER_QUEUE_WAIT: ${AUGMENTER_QUEUE_WAIT:-1500ms}
       AUGMENTER_PKI_TIMEOUT: 800ms
       # The augmenter chart's deployed limit (20 MiB); the e2e size test relies on it. Keep SEALING_MAX_PDF_BYTES at or below it.
       AUGMENTER_MAX_PDF_BYTES: ${AUGMENTER_MAX_PDF_BYTES:-20971520}

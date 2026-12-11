@@ -112,11 +112,14 @@ func up() error {
 	}
 	image := os.Getenv("AUGMENTER_IMAGE")
 	if image == "" {
-		image = "platform-pades-augmenter:dev"
+		image = "ghcr.io/bcbp-solutions-fzc-llc/platform-pades-augmenter:latest"
 	}
 	if _, err := sh("docker", "image", "inspect", image); err != nil {
-		skipReason = "augmenter image " + image + " is not present (see README.md)"
-		return err
+		// Not present locally: pull it (the published image is linux/amd64 only).
+		if _, perr := sh("docker", "pull", "--platform", "linux/amd64", image); perr != nil {
+			skipReason = "augmenter image " + image + " is not present and could not be pulled (see README.md)"
+			return perr
+		}
 	}
 	var err error
 	if err = os.MkdirAll(".run", 0o755); err != nil { //nolint:gosec // test scratch directory

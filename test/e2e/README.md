@@ -8,8 +8,11 @@ In GitHub, run the **E2E** workflow from the Actions tab (`.github/workflows/e2e
 augmenter image from `platform-pades-augmenter` (input `augmenter_ref`, default `main`) and runs this suite; it fails if any
 test is skipped. It needs `GO_PRIVATE_TOKEN` to be able to read that repository.
 
-Locally it needs Docker, and the augmenter image: build it in the augmenter repository
-(`docker build -t platform-pades-augmenter:dev .`) or set `AUGMENTER_IMAGE`.
+Locally it needs Docker. The augmenter image defaults to the published
+`ghcr.io/bcbp-solutions-fzc-llc/platform-pades-augmenter:latest` (the suite pulls it when it is missing; log in to
+ghcr.io first if the registry asks). The image is `linux/amd64` only, so on Apple Silicon it runs under emulation (the
+compose file pins the platform; `AUGMENTER_PLATFORM` overrides it). `latest` moves: set `AUGMENTER_IMAGE` to a tag or
+digest to pin it, or to a local build (`docker build -t platform-pades-augmenter:dev .` in the augmenter repository).
 `OPENBAO_IMAGE` and `PKI_IMAGE` override the other two. The suite skips, with
 the reason, when Docker or the augmenter image is missing.
 
