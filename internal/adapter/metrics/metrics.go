@@ -172,7 +172,7 @@ func (c *Call) End(err error) {
 	outcome := "success"
 	if err != nil {
 		outcome = "error"
-		gincommon.RecordSpanError(c.ctx, err, Reason(err))
+		gincommon.RecordSpanError(c.ctx, spanError(err), Reason(err))
 	}
 	gincommon.SetSpanAttribute(c.ctx, "outcome", outcome)
 	c.end(nil)
@@ -200,7 +200,7 @@ func Dependency(ctx context.Context, dependency, operation string) (context.Cont
 		outcome := "success"
 		if err != nil {
 			outcome = "error"
-			gincommon.RecordSpanError(ctx, err, Reason(err))
+			gincommon.RecordSpanError(ctx, spanError(err), Reason(err))
 		}
 		if s.dep != nil {
 			s.dep.WithLabelValues(dependency, operation, outcome).Observe(time.Since(start).Seconds())
@@ -214,6 +214,24 @@ func SetChainCacheEntries(n int) {
 	if s := active.Load(); s != nil && s.cacheG != nil {
 		s.cacheG.WithLabelValues().Set(float64(n))
 	}
+}
+
+// spanError is what a span records for err: the error's kind and its bounded
+// reason, never its text. The text of a cause can carry what a peer sent (a key
+// type, a certificate subject, a parser message), and a span must hold no
+// response body, PDF byte or free text (§11.5, SL-INV-5).
+func spanError(err error) error {
+	kind := "error"
+	for _, k := range []error{
+		sealerr.ErrSealingUnavailable, sealerr.ErrTimestampUnavailable, sealerr.ErrRevocationUnavailable,
+		sealerr.ErrInvalidInput, sealerr.ErrVerification, sealerr.ErrConfig,
+	} {
+		if errors.Is(err, k) {
+			kind = k.Error()
+			break
+		}
+	}
+	return errors.New(kind + " (reason=" + Reason(err) + ")")
 }
 
 // Reason maps an error to its bounded `reason` label (§11.2): the reason the
