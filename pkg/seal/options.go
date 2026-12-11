@@ -18,6 +18,7 @@ func (systemClock) Now() time.Time { return time.Now() }
 type options struct {
 	clock  Clock
 	logger gincommon.Logger
+	chains ChainSource
 }
 
 func newOptions(opts []Option) options {
@@ -38,6 +39,22 @@ func WithClock(c Clock) Option {
 	return func(o *options) {
 		if c != nil {
 			o.clock = c
+		}
+	}
+}
+
+// WithChainSource makes a RecordSealer sign only with a key version whose
+// certificate chain is valid now, is an end-entity signing certificate, chains
+// to the signing bundle and certifies the tenant's key (ChainSource.
+// SealableVersion). The version is pinned for the call (SL-INV-4, SL-INV-9).
+// Without it the sealer signs with the key service's current version and the
+// certificate is not consulted. A Verifier ignores it: a Seal carries no
+// certificate, so it verifies against the key service's public key (delta #58).
+// A nil source is ignored.
+func WithChainSource(c ChainSource) Option {
+	return func(o *options) {
+		if c != nil {
+			o.chains = c
 		}
 	}
 }

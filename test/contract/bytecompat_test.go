@@ -5,9 +5,10 @@ import (
 	"context"
 	"crypto"
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -87,12 +88,27 @@ func TestByteCompat_CanonicalVectors(t *testing.T) {
 // every time, so a Seal and an Anchor are fully determined by the library.
 type fixedSigner struct{}
 
+// fixedPublicKey and fixedSignature are an ECDSA P-256 key and its signature
+// over the digest of vectorInputs[0], made once from a fixed scalar. Record
+// verifies the key service's signature before it stamps it, so the fixture
+// needs a signature that verifies; it stays the same bytes every run, so the
+// Seal JSON golden is still fully determined by the library.
+const (
+	fixedPublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEfndMFniPEnSLEtkEOYSjZu8jJEJqbF7ecEvMzruywaV0Ml/I2+UL52aZXXdKpaYzSpz4MqzPqfUcXCZedHuu0A=="
+	fixedSignature = "MEUCIQD8eDQe7vGU8KCKCXj7scRE4PZWK76/NUzYy+SJgwC8OwIgRNcq5jPg7AazLStH62raO2l50vxHGWRuAFhFzAdXkIM="
+)
+
 func (fixedSigner) PublicKey(context.Context, uuid.UUID, int) (crypto.PublicKey, error) {
-	return nil, errors.New("unused")
+	der, err := base64.StdEncoding.DecodeString(fixedPublicKey)
+	if err != nil {
+		return nil, err
+	}
+	return x509.ParsePKIXPublicKey(der)
 }
 func (fixedSigner) LatestVersion(context.Context, uuid.UUID) (int, error) { return 7, nil }
 func (fixedSigner) Sign(context.Context, uuid.UUID, int, []byte) ([]byte, int, error) {
-	return []byte("fixed-signature-bytes"), 7, nil
+	sig, err := base64.StdEncoding.DecodeString(fixedSignature)
+	return sig, 7, err
 }
 
 type fixedStamper struct{}

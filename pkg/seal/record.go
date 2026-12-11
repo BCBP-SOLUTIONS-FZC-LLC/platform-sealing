@@ -9,6 +9,7 @@ import (
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/metrics"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/digest"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/verify"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealerr"
 )
 
@@ -38,8 +39,10 @@ func NewRecordSealer(s Signer, t Stamper, opts ...Option) (*RecordSealer, error)
 //  1. serialise v canonically (ErrInvalidInput on a marshal error or an
 //     integer outside ±2^53);
 //  2. compute the SHA-256 digest and set SealedAt from the clock, in UTC;
-//  3. sign the digest with CurrentVersion and record the version that signed
-//     (ErrSealingUnavailable on failure);
+//  3. sign the digest with CurrentVersion (or, with WithChainSource, the
+//     sealable version) and record the version that signed; the signature must
+//     verify under the key service's public key (ErrSealingUnavailable on
+//     failure);
 //  4. timestamp the signature, not the record (ErrTimestampUnavailable on
 //     failure).
 //
@@ -60,14 +63,33 @@ func (r *RecordSealer) record(ctx context.Context, tenant uuid.UUID, v any) (Sea
 	sum := digest.SHA256(canonical)
 	at := r.opts.clock.Now().UTC()
 
-	sig, version, err := r.signer.Sign(ctx, tenant, CurrentVersion, sum[:])
+	want := CurrentVersion
+	if r.opts.chains != nil {
+		v, err := r.opts.chains.SealableVersion(ctx, tenant)
+		if err != nil {
+			return Seal{}, classify(ctx, err, sealerr.ErrSealingUnavailable, sealerr.ReasonKeyService)
+		}
+		want = v
+	}
+	sig, version, err := r.signer.Sign(ctx, tenant, want, sum[:])
 	if err != nil {
 		return Seal{}, classify(ctx, err, sealerr.ErrSealingUnavailable, sealerr.ReasonKeyService)
 	}
-	// An unversioned or empty signature cannot be verified later (§17.1).
-	if version < 1 || len(sig) == 0 {
+	// An unversioned or empty signature cannot be verified later (§17.1), and a
+	// version other than the pinned one has no certificate we checked.
+	if version < 1 || len(sig) == 0 || (want != CurrentVersion && version != want) {
 		return Seal{}, sealerr.New(sealerr.ErrSealingUnavailable, sealerr.ReasonKeyService,
-			errors.New("seal: key service returned an empty or unversioned signature"))
+			errors.New("seal: key service returned an empty, unversioned or wrongly versioned signature"))
+	}
+	// The key service is not trusted to have signed correctly: a signature that
+	// does not verify under its own public key is refused now, not found later.
+	pub, err := r.signer.PublicKey(ctx, tenant, version)
+	if err != nil {
+		return Seal{}, classify(ctx, err, sealerr.ErrSealingUnavailable, sealerr.ReasonKeyService)
+	}
+	if err := verify.Signature(pub, sum[:], sig); err != nil {
+		return Seal{}, sealerr.New(sealerr.ErrSealingUnavailable, sealerr.ReasonKeyService,
+			errors.New("seal: the key service's signature does not verify under its public key"))
 	}
 
 	metrics.KeyVersion(ctx, version)

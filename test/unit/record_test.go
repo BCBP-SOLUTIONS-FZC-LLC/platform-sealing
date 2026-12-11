@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,24 +28,43 @@ import (
 var tenantA = uuid.MustParse("11111111-1111-4111-8111-111111111111")
 
 // fakeSigner records what it was asked and returns canned answers.
+//
+// A non-nil sig means "answer with a signature": the fake then signs the digest
+// for real with its own P-256 key, so Record's check of the key service's
+// signature passes, and keeps it in signed. With wrong set, sig is returned as
+// is, which does not verify.
 type fakeSigner struct {
 	sig     []byte
 	version int
 	err     error
+	wrong   bool
 	calls   int
 	gotVer  int
 	gotDig  []byte
+	signed  []byte
+	keyOnce sync.Once
+	key     *ecdsa.PrivateKey
+}
+
+func (f *fakeSigner) priv() *ecdsa.PrivateKey {
+	f.keyOnce.Do(func() { f.key, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader) })
+	return f.key
 }
 
 func (f *fakeSigner) Sign(_ context.Context, _ uuid.UUID, keyVersion int, d []byte) ([]byte, int, error) {
 	f.calls++
 	f.gotVer = keyVersion
 	f.gotDig = append([]byte(nil), d...)
-	return f.sig, f.version, f.err
+	sig := f.sig
+	if f.err == nil && f.sig != nil && !f.wrong {
+		sig, _ = ecdsa.SignASN1(rand.Reader, f.priv(), d)
+	}
+	f.signed = sig
+	return sig, f.version, f.err
 }
 func (f *fakeSigner) LatestVersion(context.Context, uuid.UUID) (int, error) { return f.version, nil }
 func (f *fakeSigner) PublicKey(context.Context, uuid.UUID, int) (crypto.PublicKey, error) {
-	return nil, errors.New("unused")
+	return &f.priv().PublicKey, nil
 }
 
 type fakeStamper struct {
@@ -97,7 +121,7 @@ func TestRecord_Success(t *testing.T) {
 	if got.KeyVersion != 3 {
 		t.Errorf("KeyVersion = %d, want the version that signed (3)", got.KeyVersion)
 	}
-	if !bytes.Equal(got.Signature, []byte("sig-bytes")) || !bytes.Equal(got.Token, []byte("token-bytes")) {
+	if !bytes.Equal(got.Signature, s.signed) || !bytes.Equal(got.Token, []byte("token-bytes")) {
 		t.Error("signature or token not carried through")
 	}
 	if want := time.Date(2026, 12, 11, 5, 0, 0, 0, time.UTC); !got.SealedAt.Equal(want) || got.SealedAt.Location() != time.UTC {
@@ -112,7 +136,7 @@ func TestRecord_Success(t *testing.T) {
 		t.Errorf("signer received %d bytes, want the 32-byte digest", len(s.gotDig))
 	}
 	// Timestamping: the signature, not the record (§8.1 step 4).
-	if !bytes.Equal(st.gotSig, []byte("sig-bytes")) {
+	if !bytes.Equal(st.gotSig, s.signed) {
 		t.Errorf("stamper received %q, want the signature", st.gotSig)
 	}
 }
@@ -365,5 +389,95 @@ func TestParse_Refusals(t *testing.T) {
 	// The zero value comes back with the error.
 	if s, err := seal.ParseSeal([]byte(`x`)); err == nil || s.Hash != "" {
 		t.Error("ParseSeal returned data with an error")
+	}
+}
+
+// Delta #58: the key service is not trusted to have signed correctly. A
+// signature that does not verify under its own public key is refused before any
+// timestamp is requested, and no Seal is returned (SL-INV-2).
+func TestRecord_RefusesASignatureThatDoesNotVerify(t *testing.T) {
+	t.Parallel()
+	s := &fakeSigner{sig: []byte{0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01}, version: 2, wrong: true}
+	st := &fakeStamper{token: []byte("t")}
+	got, err := newSealer(t, s, st).Record(context.Background(), tenantA, "x")
+	if !errors.Is(err, sealerr.ErrSealingUnavailable) || sealerr.ReasonOf(err) != sealerr.ReasonKeyService {
+		t.Fatalf("got %v", err)
+	}
+	if st.calls != 0 || got.Signature != nil || got.Token != nil {
+		t.Errorf("stamped %d times, seal %+v", st.calls, got)
+	}
+}
+
+// A public key that cannot be read is the key service's failure too.
+func TestRecord_PublicKeyUnavailable(t *testing.T) {
+	t.Parallel()
+	s := &keyFailSigner{fakeSigner: &fakeSigner{sig: []byte("s"), version: 1}}
+	st := &fakeStamper{token: []byte("t")}
+	r, err := seal.NewRecordSealer(s, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = r.Record(context.Background(), tenantA, "x")
+	if !errors.Is(err, sealerr.ErrSealingUnavailable) || st.calls != 0 {
+		t.Fatalf("got %v, stamped %d", err, st.calls)
+	}
+}
+
+type keyFailSigner struct{ *fakeSigner }
+
+func (keyFailSigner) PublicKey(context.Context, uuid.UUID, int) (crypto.PublicKey, error) {
+	return nil, errors.New("keys unreadable")
+}
+
+type fakeChains struct {
+	version int
+	err     error
+	calls   int
+}
+
+func (f *fakeChains) Chain(context.Context, uuid.UUID, int) ([]*x509.Certificate, error) {
+	return nil, errors.New("unused")
+}
+func (f *fakeChains) SealableVersion(context.Context, uuid.UUID) (int, error) {
+	f.calls++
+	return f.version, f.err
+}
+
+// Delta #58: with WithChainSource the sealer signs only with the version whose
+// certificate chain was checked, and refuses an answer for another version.
+func TestRecord_WithChainSource(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	s := &fakeSigner{sig: []byte("s"), version: 4}
+	c := &fakeChains{version: 4}
+	if _, err := newSealer(t, s, &fakeStamper{token: []byte("t")}, seal.WithChainSource(c)).Record(ctx, tenantA, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if s.gotVer != 4 || c.calls != 1 {
+		t.Errorf("signed with version %d, chain source asked %d times; want 4 and 1", s.gotVer, c.calls)
+	}
+
+	// No sealable version: nothing is signed or stamped.
+	s = &fakeSigner{sig: []byte("s"), version: 4}
+	st := &fakeStamper{token: []byte("t")}
+	own := sealerr.New(sealerr.ErrSealingUnavailable, sealerr.ReasonNoChain, errors.New("no chain"))
+	_, err := newSealer(t, s, st, seal.WithChainSource(&fakeChains{err: own})).Record(ctx, tenantA, "x")
+	if !errors.Is(err, sealerr.ErrSealingUnavailable) || sealerr.ReasonOf(err) != sealerr.ReasonNoChain || s.calls != 0 || st.calls != 0 {
+		t.Fatalf("got %v, signed %d, stamped %d", err, s.calls, st.calls)
+	}
+
+	// The key service signs with another version than the pinned one.
+	s = &fakeSigner{sig: []byte("s"), version: 5}
+	st = &fakeStamper{token: []byte("t")}
+	_, err = newSealer(t, s, st, seal.WithChainSource(&fakeChains{version: 4})).Record(ctx, tenantA, "x")
+	if !errors.Is(err, sealerr.ErrSealingUnavailable) || st.calls != 0 {
+		t.Fatalf("got %v, stamped %d", err, st.calls)
+	}
+
+	// A nil source is ignored: the current version is used.
+	s = &fakeSigner{sig: []byte("s"), version: 2}
+	if _, err := newSealer(t, s, &fakeStamper{token: []byte("t")}, seal.WithChainSource(nil)).Record(ctx, tenantA, "x"); err != nil || s.gotVer != seal.CurrentVersion {
+		t.Fatalf("got %v, version %d", err, s.gotVer)
 	}
 }
