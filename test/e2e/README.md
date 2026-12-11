@@ -4,7 +4,11 @@
 `platform-pades-augmenter` image, and the test PKI/TSA) and runs
 `TestE2E_*` against it with `-tags=e2e`.
 
-Needs Docker, and the augmenter image: build it in the augmenter repository
+In GitHub, run the **E2E** workflow from the Actions tab (`.github/workflows/e2e.yml`, manual trigger): it builds the
+augmenter image from `platform-pades-augmenter` (input `augmenter_ref`, default `main`) and runs this suite; it fails if any
+test is skipped. It needs `PLATFORM_MODULES_TOKEN` to be able to read that repository.
+
+Locally it needs Docker, and the augmenter image: build it in the augmenter repository
 (`docker build -t platform-pades-augmenter:dev .`) or set `AUGMENTER_IMAGE`.
 `OPENBAO_IMAGE` and `PKI_IMAGE` override the other two. The suite skips, with
 the reason, when Docker or the augmenter image is missing.

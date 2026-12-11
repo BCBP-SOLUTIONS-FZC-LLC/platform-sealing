@@ -5,7 +5,8 @@
 # metrics-lint, tests with race + coverage (>= 95 % in pkg/... and
 # internal/core/...), fuzz-smoke, govulncheck (blocking).
 # Tests tagged `e2e` (test/e2e) need the augmenter image and are not
-# run here (make test-e2e, delta #52).
+# run here: the E2E workflow (e2e.yml) runs them by hand, or make test-e2e
+# locally (delta #52).
 name: CI
 
 "on":
