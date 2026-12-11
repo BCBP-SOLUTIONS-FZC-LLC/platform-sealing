@@ -51,7 +51,7 @@ setup install-hooks:
 	@cp .githooks/pre-commit .git/hooks/pre-commit
 	@cp .githooks/pre-push .git/hooks/pre-push
 	@chmod +x .git/hooks/pre-commit .git/hooks/pre-push
-	@echo "Installed git hooks (pre-commit: tidy, fmt, lint, docs, metrics; pre-push: unit + contract tests, vuln-check)"
+	@echo "Installed git hooks (pre-commit: tidy, fmt, lint, docs, metrics; pre-push: unit + contract tests, vuln-check, Trivy)"
 
 # godoc: serve package documentation locally using pkgsite.
 # Opens http://localhost:8080 - browse to the module path in the UI.
@@ -89,6 +89,7 @@ help:
 	@echo "  make mod-verify       - go mod verify in all three modules"
 	@echo "  make toolchain-check  - the Go toolchain pin is the same in all three modules"
 	@echo "  make vuln-check       - govulncheck on internal and pkg"
+	@echo "  make trivy            - Trivy-scan the module graph like CI (CRITICAL/HIGH/UNKNOWN, fixed only); run by .githooks/pre-push"
 	@echo "  make godoc            - serve local godoc/pkgsite at http://localhost:8080"
 	@echo "  make clean            - remove build artefacts and coverage files"
 
@@ -129,6 +130,16 @@ toolchain-check:
 .PHONY: vuln-check
 vuln-check:
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./internal/... ./pkg/...
+
+# trivy: local mirror of ci.yml's "Trivy CVE scan" job. The library ships no
+# image, so it scans the source: the go.mod of the root, test/ and tools/
+# modules, failing on CRITICAL/HIGH/UNKNOWN with a fix. The spike harness's
+# pom.xml is skipped here (Maven Central rate-limits local scans); CI scans it.
+.PHONY: trivy
+trivy:
+	@command -v trivy >/dev/null || { echo "trivy not found (brew install trivy)"; exit 1; }
+	trivy fs --scanners vuln --severity CRITICAL,HIGH,UNKNOWN --ignore-unfixed --exit-code 1 \
+	  --skip-files test/contract/spike/sl-r-1/harness/pom.xml --skip-version-check .
 
 # -----------------------------
 # LINT (LLD §13.2 "Format, vet, lint")

@@ -122,7 +122,7 @@ platform-sealing/
 ├── tools/                                # Separate module: pinned dev tools
 ├── scripts/                              # docs-check, metrics-lint, coverage merge, network-import and forbidden-dependency checks, fuzz-smoke
 ├── .github/                              # Workflows, shellcheck-clean scripts, CODEOWNERS, templates, dependabot config (disabled)
-├── .githooks/                            # pre-commit (tidy, fmt, lint, docs, metrics) and pre-push (unit + contract tests, vuln-check)
+├── .githooks/                            # pre-commit (tidy, fmt, lint, docs, metrics) and pre-push (unit + contract tests, vuln-check, Trivy)
 ├── .go-arch-lint.yml                     # Who may import whom
 └── docker-compose.yaml                   # Local OpenBao, Sigstore TSA, PKI and the augmenter, for the e2e suite
 ```

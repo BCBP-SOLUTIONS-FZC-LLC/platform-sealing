@@ -26,7 +26,7 @@ The design is [`docs/lld/platform-sealing-lld.md`](../docs/lld/platform-sealing-
 ## Common Commands
 
 ```bash
-make setup           # install the git hooks (pre-commit: tidy, fmt, lint, docs, metrics; pre-push: unit + contract, vuln-check)
+make setup           # install the git hooks (pre-commit: tidy, fmt, lint, docs, metrics; pre-push: unit + contract, vuln-check, Trivy)
 make help            # every target
 make tidy            # go mod tidy in the three modules (root, test/, tools/)
 make fmt / fmt-check # gofmt
