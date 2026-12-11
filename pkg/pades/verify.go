@@ -165,6 +165,7 @@ func (v *Verifier) verifyPDF(ctx context.Context, tenant uuid.UUID, keyVersion i
 	}
 
 	// Step 5.
+	metrics.KeyVersion(ctx, keyVersion)
 	pub, err := v.keys.PublicKey(ctx, tenant, keyVersion)
 	if err != nil {
 		return VerifyResult{}, bad(sealerr.ReasonKeyUnavailable, err)

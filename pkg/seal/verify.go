@@ -99,6 +99,7 @@ func (v *Verifier) verify(ctx context.Context, tenant uuid.UUID, s Seal) error {
 		return &sealerr.VerifyError{Reason: sealerr.ReasonHashMismatch}
 	}
 
+	metrics.KeyVersion(ctx, s.KeyVersion)
 	pub, err := v.keys.PublicKey(ctx, tenant, s.KeyVersion)
 	if err != nil {
 		return &sealerr.VerifyError{Reason: sealerr.ReasonKeyUnavailable, Err: err}

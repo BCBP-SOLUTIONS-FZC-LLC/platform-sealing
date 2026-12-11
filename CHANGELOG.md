@@ -22,9 +22,9 @@ All notable changes. Format: Keep a Changelog; SemVer (see VERSIONING.md).
 
 - Byte-compat fixtures frozen at v0.1.0: canonical vectors, `Seal` and `Anchor` JSON, signed revision of the sealed Tender sample PDFs (LLD §14.3 item 2, SL-P5).
 
-- Spans go through `gincommon.StartSpan` as client spans (platform-gincommon v2.9.0).
+- Spans go through `gincommon.StartSpan` as client spans and carry `outcome` and `key_version` (`gincommon.SetSpanAttribute`); metrics are built from the central registry (platform-gincommon v2.10.0).
 
 ### Not yet
 
 - Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).
-- Span attributes `key_version` and `outcome` (delta #37) and ratification of the `platform_sealing_*` metrics (delta #35): owner decisions.
+- Governance ratification of the `platform_sealing_*` metrics (delta #35, status `proposed` in the central registry) and the `reason=""` registry gap.

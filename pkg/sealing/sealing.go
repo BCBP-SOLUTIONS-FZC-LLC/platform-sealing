@@ -18,9 +18,10 @@ type RegistrationWarning struct {
 // disabled collector is a no-op and the library keeps sealing.
 //
 // Call it after gincommon's ObservabilityMiddlewares or DefaultMiddlewares. The
-// platform_sealing_* metrics are Proposed (SL-OQ-5): until the Platform
-// observability governance ratifies them, platform-gincommon refuses them and
-// each comes back as a warning.
+// platform_sealing_* metrics are in the central registry (platform-gincommon
+// v2.10.0, status proposed). Call this after the service has called
+// gincommon.ObservabilityMiddlewares; before that each collector comes back as
+// a warning and the library works without exporting it.
 func InitMetrics() []RegistrationWarning {
 	ws := metrics.Init(metrics.Default(nil))
 	out := make([]RegistrationWarning, len(ws))

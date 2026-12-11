@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/obsregistry"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/metrics"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/augment"
@@ -196,7 +200,7 @@ func TestSealing_InitMetrics_FailsSoft(t *testing.T) {
 	t.Cleanup(metrics.Reset)
 	ws := sealing.InitMetrics()
 	if len(ws) == 0 {
-		t.Fatal("expected warnings: platform_sealing_* is not in the central registry")
+		t.Fatal("expected warnings: platform-gincommon's metrics are not initialised yet")
 	}
 	seen := map[string]bool{}
 	for _, w := range ws {
@@ -214,6 +218,31 @@ func TestSealing_InitMetrics_FailsSoft(t *testing.T) {
 	s := sealRecord(t, k, f, tokenSpec{})
 	if err := newVerifier(t, k, f).Verify(context.Background(), tenantA, s); err != nil {
 		t.Fatal(err)
+	}
+
+	// Once the service has initialised gincommon (ObservabilityMiddlewares, as
+	// every service does) the registry accepts all five collectors, and the
+	// real scrape validates (delta #35: ratified in platform-gincommon v2.10.0).
+	// gincommon initialises once per process, so this stays in this test.
+	gincommon.ObservabilityMiddlewares(gincommon.Config{ServiceName: "tender", Domain: "documents", Environment: "dev"})
+	if ws := sealing.InitMetrics(); len(ws) != 0 {
+		t.Fatalf("warnings with gincommon initialised: %v", ws)
+	}
+	if err := newVerifier(t, k, f).Verify(context.Background(), tenantA, s); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := obsregistry.Validate(gincommon.MetricsGatherer(), obsregistry.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fd := range rep.Errors() {
+		if fd.Rule == obsregistry.RuleLabelValue && strings.Contains(fd.Message, `reason=""`) {
+			continue // the known registry gap, see TestMetricsStandard_ScrapeValidates
+		}
+		t.Errorf("real scrape: %s", fd)
+	}
+	if rep.Tiers["platform_sealing_operations_total"] == "" {
+		t.Errorf("platform_sealing_operations_total missing from the real scrape: %v", rep.Tiers)
 	}
 }
 

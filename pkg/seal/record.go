@@ -70,6 +70,7 @@ func (r *RecordSealer) record(ctx context.Context, tenant uuid.UUID, v any) (Sea
 			errors.New("seal: key service returned an empty or unversioned signature"))
 	}
 
+	metrics.KeyVersion(ctx, version)
 	token, _, err := r.stamper.Stamp(ctx, sig)
 	if err != nil {
 		return Seal{}, classify(ctx, err, sealerr.ErrTimestampUnavailable, sealerr.ReasonTimestampUnreachable)

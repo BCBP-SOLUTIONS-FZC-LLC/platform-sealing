@@ -8,6 +8,7 @@ package metrics
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -38,16 +39,19 @@ type Constructors struct {
 }
 
 // Default builds collectors on reg (nil means gincommon.MetricsRegisterer()).
+// Every metric of the library is in the central registry (platform-gincommon
+// v2.10.0), so gincommon builds it from its registry entry: help, labels and
+// buckets come from there and the name, help and labels passed are not used.
 func Default(reg gincommon.Registerer) Constructors {
 	return Constructors{
 		Counter: func(n, h string, l ...string) (*gincommon.CounterVec, error) {
-			return gincommon.NewCounterVec(reg, n, h, l...)
+			return gincommon.NewSharedCounterVec(reg, n)
 		},
 		Gauge: func(n, h string, l ...string) (*gincommon.GaugeVec, error) {
-			return gincommon.NewGaugeVec(reg, n, h, l...)
+			return gincommon.NewSharedGaugeVec(reg, n)
 		},
 		Histogram: func(n, h string, l ...string) (*gincommon.HistogramVec, error) {
-			return gincommon.NewHistogramVec(reg, n, h, nil, l...)
+			return gincommon.NewSharedHistogramVec(reg, n)
 		},
 		SharedHistogram: func(n string) (*gincommon.HistogramVec, error) { return gincommon.NewSharedHistogramVec(reg, n) },
 		SharedGauge:     func(n string) (*gincommon.GaugeVec, error) { return gincommon.NewSharedGaugeVec(reg, n) },
@@ -137,10 +141,21 @@ func (c *Call) End(err error) {
 	if c.s.durH != nil {
 		c.s.durH.WithLabelValues(c.op).Observe(time.Since(c.start).Seconds())
 	}
+	outcome := "success"
 	if err != nil {
+		outcome = "error"
 		gincommon.RecordSpanError(c.ctx, err, Reason(err))
 	}
+	gincommon.SetSpanAttribute(c.ctx, "outcome", outcome)
 	c.end(nil)
+}
+
+// KeyVersion sets the key_version attribute of the span in ctx (§11.5). It is
+// a no-op while metrics are not initialised.
+func KeyVersion(ctx context.Context, version int) {
+	if active.Load() != nil {
+		gincommon.SetSpanAttribute(ctx, "key_version", strconv.Itoa(version))
+	}
 }
 
 // Dependency records one call to an external dependency ("openbao", "tsa",

@@ -2,7 +2,7 @@
 
 <!-- Generated from internal/obsregistry/registry.go by `make metrics-doc`. Do not edit. -->
 
-platform-sealing's entry in the Platform Observability Registry (LLD §11.2, §11.3). Every metric is Tier 1 and carries `domain`, `service` and `environment` from `gincommon.MetricsConstLabels()`. The `platform_sealing_*` metrics are **proposed** (SL-OQ-5): until governance ratifies them platform-gincommon refuses to build them, `sealing.InitMetrics` returns a `RegistrationWarning` for each and the collector is a no-op.
+platform-sealing's entry in the Platform Observability Registry (LLD §11.2, §11.3). Every metric is Tier 1 and carries `domain`, `service` and `environment` from `gincommon.MetricsConstLabels()`. The `platform_sealing_*` metrics are in the central registry since platform-gincommon v2.10.0 with status **proposed** (SL-OQ-5, governance ratification pending); gincommon builds them from that entry, so this table must match it. `sealing.InitMetrics` returns a `RegistrationWarning` for each only before the service has called `gincommon.ObservabilityMiddlewares`.
 
 | Metric | Type | Status | Labels | Buckets | Meaning |
 |---|---|---|---|---|---|

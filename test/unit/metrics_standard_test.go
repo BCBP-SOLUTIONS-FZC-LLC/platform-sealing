@@ -19,10 +19,10 @@ import (
 // the Platform Observability Registry by the validator the Enterprise Platform
 // Observability Standard names for CI (gincommon's obsregistry): namespace,
 // naming, suffix, required labels, label vocabulary and values, cardinality.
-// Allowed until gincommon releases the registry that carries them (delta #35):
-// the three platform_sealing_* entries missing from the registry, and the
-// library value "platform-sealing" missing from its vocabulary. Warnings about
-// proposed shared entries are not failures. Anything else fails.
+// Anything it reports as an error fails, except one known gap: the registry
+// entry says reason is empty on success but its value list has no empty value
+// (reported to platform-gincommon, delta #35). Warnings about proposed entries
+// are not failures.
 func TestMetricsStandard_ScrapeValidates(t *testing.T) {
 	reg := prometheus.NewRegistry()
 	labelled := prometheus.WrapRegistererWith(prometheus.Labels{"domain": "documents", "service": "tender", "environment": "dev"}, reg)
@@ -60,12 +60,8 @@ func TestMetricsStandard_ScrapeValidates(t *testing.T) {
 	if rep.Checked == 0 {
 		t.Fatal("nothing was validated")
 	}
-	ours := map[string]bool{"platform_sealing_operations_total": true, "platform_sealing_duration_seconds": true, "platform_sealing_chain_cache_entries": true}
 	for _, fd := range rep.Errors() {
-		if ours[fd.Metric] && fd.Rule == obsregistry.RuleNamespace {
-			continue
-		}
-		if fd.Metric == "platform_library_info" && fd.Rule == obsregistry.RuleLabelValue && strings.Contains(fd.Message, `library="platform-sealing"`) {
+		if fd.Metric == "platform_sealing_operations_total" && fd.Rule == obsregistry.RuleLabelValue && strings.Contains(fd.Message, `reason=""`) {
 			continue
 		}
 		t.Errorf("not compliant with the registry: %s", fd)

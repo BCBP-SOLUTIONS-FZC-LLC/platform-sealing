@@ -233,6 +233,7 @@ func (p *PDFSealer) sealPDF(ctx context.Context, tenant uuid.UUID, in PDFSeal) (
 	if version < 1 {
 		return PDFSealed{}, sealerr.New(sealerr.ErrSealingUnavailable, sealerr.ReasonNoChain, errors.New("pades: no sealable key version"))
 	}
+	metrics.KeyVersion(ctx, version)
 	sealedAt := p.clock().Now().UTC()
 	chain, err := p.chains.Chain(ctx, tenant, version)
 	if err != nil {
