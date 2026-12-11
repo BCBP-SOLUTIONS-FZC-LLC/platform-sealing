@@ -6,7 +6,7 @@
 |---|---|
 | Document type | Low-Level Design (LLD) |
 | Component | `platform-sealing` (shared Go library: sealing of records and PDFs with a per-tenant transit signing key, and RFC 3161 timestamping) |
-| Go module | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` (`go 1.27.0`, `toolchain go1.27.5`). `v0.x` until two adopters run it in production (§13.1) |
+| Go module | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` (`go 1.27.0`, `toolchain go1.27.5`, forced by `pdfsign` v1.0.0; the other Platform modules are on 1.26, so the baseline needs Platform approval, delta #49). `v0.x` until two adopters run it in production (§13.1) |
 | Status | **Draft, rev 1.10 (2026-12-11). Not implemented.** This document specifies a library that does not exist yet. It is an extraction of code the Tender Service already runs (Appendix A) |
 | Origin | Tender LLD §7.4.1 and open items §16.16 (key service) and §16.17 (timestamp service, item B8). Tender asked Platform and IAM who should own signing and timestamping. IAM answered on 2026-12-10: a shared library, not an IAM service (§1.2) |
 | Contract owners | Tender Service LLD §7.4.1, §16.16 and §16.17 define the first adopter's contract. The OpenBao transit mount, per-tenant keys, certificates and policies are Platform's (§2.2). This library implements those contracts and never redefines them. Where this LLD and the Tender LLD disagree on what the Tender Service needs, the Tender LLD wins and the gap is recorded in §16 |
