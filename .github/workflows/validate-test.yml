@@ -17,6 +17,12 @@ name: Validate / Test
       pct:
         description: 'Total statement coverage percentage'
         value: ${{ jobs.test.outputs.pct }}
+      pkg_pct:
+        description: 'Statement coverage of pkg/ without pkg/sealtest (gated)'
+        value: ${{ jobs.test.outputs.pkg_pct }}
+      core_pct:
+        description: 'Statement coverage of internal/core/ (gated)'
+        value: ${{ jobs.test.outputs.core_pct }}
 
 permissions:
   contents: read
@@ -33,6 +39,8 @@ jobs:
     timeout-minutes: 30
     outputs:
       pct: ${{ steps.gate.outputs.pct }}
+      pkg_pct: ${{ steps.gate.outputs.pkg_pct }}
+      core_pct: ${{ steps.gate.outputs.core_pct }}
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0

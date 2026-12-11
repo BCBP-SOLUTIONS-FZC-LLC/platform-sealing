@@ -49,9 +49,19 @@ for group in pkg/ internal/core/; do
   p=$(pct "${MOD}/${group}" "$excl")
   ok=$(awk -v p="$p" -v t="$THRESHOLD" 'BEGIN { print (p+0 < t) ? "FAIL" : "OK" }')
   printf '  %-20s %6s%%  %s\n' "$group" "$p" "$ok"
+  case "$group" in
+    pkg/) pkg_pct="$p" ;;
+    internal/core/) core_pct="$p" ;;
+  esac
   if [ "$ok" = "FAIL" ]; then
     echo "::error file=${PROFILE},title=Coverage gate::${group} coverage is ${p}% — below ${THRESHOLD}%. Run 'make cover-func' to find the gaps."
     status=1
   fi
 done
+# The summary comment shows the gated figures, not the whole-repo total (the
+# adapters under internal/adapter are in the total but not in a gated group).
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "pkg_pct=${pkg_pct:-}" >> "$GITHUB_OUTPUT"
+  echo "core_pct=${core_pct:-}" >> "$GITHUB_OUTPUT"
+fi
 exit "$status"

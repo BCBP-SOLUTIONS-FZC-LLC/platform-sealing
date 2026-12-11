@@ -9,11 +9,12 @@ function icon(r) {
   return '❌';
 }
 
-const coveragePct = needs['validate-test']?.outputs?.pct;
+const pkgPct = needs['validate-test']?.outputs?.pkg_pct;
+const corePct = needs['validate-test']?.outputs?.core_pct;
 
 const rows = [
   ['Tests, race detector, contract fixtures, fuzz smoke', 'validate-test'],
-  ['Coverage ≥ 98% (pkg/, internal/core/)', 'validate-test'],
+  ['Coverage ≥ 98% (pkg/ without sealtest, internal/core/)', 'validate-test'],
   ['Code quality, arch-lint, observability standard, vulnerabilities', 'validate-quality'],
   ['Trivy CVE scan (module graph)', 'trivy'],
   ['Consumer smoke test (public API from outside the module)', 'smoke'],
@@ -24,8 +25,9 @@ const table = rows
     const label = row[0];
     const key = row[1];
     const r = needs[key]?.result || 'skipped';
-    const value = (label.startsWith('Coverage') && coveragePct)
-      ? parseFloat(coveragePct).toFixed(1) + '% total'
+    // The coverage row shows the two gated figures, not the whole-repo total.
+    const value = (label.startsWith('Coverage') && pkgPct && corePct)
+      ? 'pkg/ ' + parseFloat(pkgPct).toFixed(1) + '%, internal/core/ ' + parseFloat(corePct).toFixed(1) + '%'
       : '`' + r + '`';
     return '| ' + icon(r) + ' | ' + label + ' | ' + value + ' |';
   })
