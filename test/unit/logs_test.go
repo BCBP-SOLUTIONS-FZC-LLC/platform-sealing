@@ -5,14 +5,18 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
 
+	pdfadapter "github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/pdf"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/augment"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/pades"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/seal"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealtest"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/transit"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/tsa"
 )
 
 // fieldLogger records every message and every field, rendered as text.
@@ -97,6 +101,83 @@ func TestLogs_NoSecrets(t *testing.T) {
 	defer lg.mu.Unlock()
 	all := strings.Join(lg.lines, "\n")
 	for _, bad := range []string{"RECORD-CONTENT-XYZ", "SECRET"} {
+		if strings.Contains(all, bad) {
+			t.Errorf("a log line contains %q", bad)
+		}
+	}
+	for _, sec := range secrets {
+		for _, form := range forms(sec) {
+			if len(form) > 8 && strings.Contains(all, form) {
+				t.Errorf("a log line contains secret material (%.12q…)", form)
+			}
+		}
+	}
+}
+
+// LLD §10.3: the sealing flows (OpenBao login and retries, the TSA, the PDF
+// seal and its refusals) log no token, signature, PDF byte or attribute value.
+func TestLogs_NoSecrets_Sealing(t *testing.T) {
+	t.Parallel()
+	lg := &fieldLogger{}
+	ctx := context.Background()
+	e := newSealEnv(t, sealEnvOpts{
+		keyOpts: []transit.Option{transit.WithLogger(lg)},
+		options: []pades.Option{pades.WithLogger(lg)},
+	})
+	in := approval(t)
+	in.Mark = markPNG(t, 40, 20)
+	in.Attributes = map[string]string{"role_level": "SECRET-ATTR-VALUE", "who": "SECRET-ATTR-WHO"}
+	secrets := [][]byte{[]byte(sealtest.StaticToken), in.Mark, []byte("SECRET-ATTR-VALUE")}
+
+	got, err := e.sealer.SealPDF(ctx, tenantT, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := pdfadapter.ReadSignature(got.PDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cms, err := pdfadapter.VerifyCMS(sig.Contents, sig.Covered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets = append(secrets, cms.SignatureValue, cms.Token, got.PDF[len(got.PDF)/2:len(got.PDF)/2+32])
+
+	// Failures with retries: an OpenBao outage, a 403, a TSA outage, an augmenter
+	// refusal, an invalid input.
+	e.bao.SetFaults(sealtest.TransitFaults{HTTPStatus: http.StatusServiceUnavailable})
+	_, _ = e.sealer.SealPDF(ctx, tenantT, in)
+	e.bao.SetFaults(sealtest.TransitFaults{Forbidden403Once: true})
+	_, _ = e.sealer.SealPDF(ctx, tenantT, in)
+	e.bao.SetFaults(sealtest.TransitFaults{})
+	e.tsa.SetFaults(sealtest.TSAFaults{HTTPStatus: http.StatusServiceUnavailable})
+	_, _ = e.sealer.SealPDF(ctx, tenantT, in)
+	e.tsa.SetFaults(sealtest.TSAFaults{})
+	e.aug.SetFaults(sealtest.AugmenterFaults{Refuse: sealtest.RefuseBadInput})
+	_, _ = e.sealer.SealPDF(ctx, tenantT, in)
+	e.aug.SetFaults(sealtest.AugmenterFaults{})
+	bad := in
+	bad.SignerName = "a\x00b"
+	_, _ = e.sealer.SealPDF(ctx, tenantT, bad)
+
+	// The TSA client on its own.
+	tc, err := tsa.New(tsaConfig(e.tsa, e.ca), tsa.WithLogger(lg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := tc.Stamp(ctx, []byte("SECRET-SIGNATURE-VALUE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets = append(secrets, token, []byte("SECRET-SIGNATURE-VALUE"))
+
+	lg.mu.Lock()
+	defer lg.mu.Unlock()
+	all := strings.Join(lg.lines, "\n")
+	if len(lg.lines) == 0 {
+		t.Fatal("nothing was logged: the retries should have been")
+	}
+	for _, bad := range []string{"SECRET-ATTR", "SECRET-SIGNATURE", sealtest.StaticToken} {
 		if strings.Contains(all, bad) {
 			t.Errorf("a log line contains %q", bad)
 		}

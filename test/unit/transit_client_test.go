@@ -6,7 +6,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"crypto/sha512"
+	"crypto/tls"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -646,5 +648,44 @@ func TestTransit_ErrorsHoldNoToken(t *testing.T) {
 	raw, _ := os.ReadFile(cfg.TokenFile)
 	if strings.Contains(err.Error(), strings.TrimSpace(string(raw))) {
 		t.Fatalf("the token is in the error: %v", err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// LLD §6.2, §6.3: the HTTP client keeps TLS 1.2+ and the CA pool whatever
+// transport the caller brings, and "local" means any loopback host name or address.
+func TestStartup_TransitHTTPClientAndLoopback(t *testing.T) {
+	t.Parallel()
+	ca := sealtest.NewCA(t)
+	f := sealtest.NewTransit(t, ca)
+	for name, hc := range map[string]*http.Client{
+		"no client":              nil,
+		"client, default":        {},
+		"client with transport":  {Transport: &http.Transport{}},
+		"transport with TLS set": {Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}},
+		"custom round tripper":   {Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, io.EOF })},
+	} {
+		cfg := transitConfig(t, f)
+		cfg.HTTPClient = hc
+		if _, err := transit.New(cfg); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, host := range []string{"localhost", "127.0.0.1", "[::1]"} {
+		cfg := transitConfig(t, f)
+		cfg.Addr, cfg.CAFile = "http://"+host+":8200", ""
+		if _, err := transit.New(cfg); err != nil {
+			t.Errorf("%s: %v", host, err)
+		}
+	}
+	for _, host := range []string{"example.com", "10.0.0.5"} {
+		cfg := transitConfig(t, f)
+		cfg.Addr, cfg.CAFile = "http://"+host+":8200", ""
+		if _, err := transit.New(cfg); !errors.Is(err, sealerr.ErrConfig) {
+			t.Errorf("%s: %v", host, err)
+		}
 	}
 }

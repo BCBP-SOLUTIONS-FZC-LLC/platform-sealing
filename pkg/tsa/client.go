@@ -11,6 +11,7 @@ import (
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/metrics"
 	adapter "github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/tsa"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/verify"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/seal"
@@ -173,7 +174,9 @@ func loopback(host string) bool {
 // its genTime (LLD §8.3). Errors are *sealerr.Error of kind
 // ErrTimestampUnavailable, with ErrInvalidInput for an empty signature; no reply
 // is returned unless every check of §7.3 passed.
-func (c *Client) Stamp(ctx context.Context, signature []byte) ([]byte, time.Time, error) {
+func (c *Client) Stamp(ctx context.Context, signature []byte) (token []byte, at time.Time, err error) {
+	ctx, call := metrics.Start(ctx, "stamp")
+	defer func() { call.End(err) }()
 	if len(signature) == 0 {
 		return nil, time.Time{}, sealerr.New(sealerr.ErrInvalidInput, sealerr.ReasonInvalidInput, errors.New("tsa: nothing to timestamp"))
 	}
@@ -186,7 +189,9 @@ func (c *Client) Stamp(ctx context.Context, signature []byte) ([]byte, time.Time
 
 // Anchor obtains a token whose message imprint is the 32-byte digest itself
 // (a tenant checkpoint, §4.5). Any other length is ErrInvalidInput.
-func (c *Client) Anchor(ctx context.Context, digest []byte) (seal.Anchor, error) {
+func (c *Client) Anchor(ctx context.Context, digest []byte) (a seal.Anchor, err error) {
+	ctx, call := metrics.Start(ctx, "anchor")
+	defer func() { call.End(err) }()
 	tok, err := c.c.Anchor(ctx, digest)
 	if err != nil {
 		return seal.Anchor{}, err

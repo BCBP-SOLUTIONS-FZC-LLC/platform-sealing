@@ -329,3 +329,31 @@ func TestTSA_Config_Refused(t *testing.T) {
 		t.Fatal("New called the TSA")
 	}
 }
+
+func tsaRefuses(t *testing.T, f sealtest.TSAFaults, reason string) {
+	t.Helper()
+	ca := sealtest.NewCA(t)
+	srv := sealtest.NewTSA(t, ca)
+	srv.SetFaults(f)
+	_, _, err := newTSAClient(t, srv, ca).Stamp(context.Background(), []byte("signature"))
+	if srv.Requests() == 0 {
+		t.Fatal("the TSA was not asked")
+	}
+	wantReason(t, err, sealerr.ErrTimestampUnavailable, reason)
+}
+
+// LLD §14.5 canonical names for §7.3 rules 2 and 3.
+func TestTSA_RejectsWrongNonce(t *testing.T) {
+	t.Parallel()
+	tsaRefuses(t, sealtest.TSAFaults{WrongNonce: true}, sealerr.ReasonTimestampRefused)
+}
+
+func TestTSA_RejectsWrongImprint(t *testing.T) {
+	t.Parallel()
+	tsaRefuses(t, sealtest.TSAFaults{WrongImprint: true}, sealerr.ReasonTimestampRefused)
+}
+
+func TestTSA_RejectsUntrustedChain(t *testing.T) {
+	t.Parallel()
+	tsaRefuses(t, sealtest.TSAFaults{UntrustedChain: true}, sealerr.ReasonTimestampUntrusted)
+}
