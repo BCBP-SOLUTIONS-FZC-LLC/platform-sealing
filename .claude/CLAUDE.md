@@ -8,9 +8,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 It is **never deployed**: adopters import `pkg/`, and the only artefact is the Go module version a tag publishes. Consumers must set `GOPRIVATE=github.com/BCBP-SOLUTIONS-FZC-LLC/*`.
 
-The design is [`docs/lld/platform-sealing-lld.md`](../docs/lld/platform-sealing-lld.md) (rev 1.12; Appendix B is the delta report). The standing rules from the original implementation brief are kept below. See [`ARCHITECTURE.md`](../ARCHITECTURE.md) for diagrams and invariant tables.
+The design is [`docs/lld/platform-sealing-lld.md`](../docs/lld/platform-sealing-lld.md) (rev 1.12; Appendix B is the delta report). The standing rules are kept below. See [`ARCHITECTURE.md`](../ARCHITECTURE.md) for diagrams and invariant tables.
 
-## Standing Rules (from the original implementation brief)
+## Standing Rules
 
 - **The LLD wins over your judgment.** If it is wrong, ambiguous or contradictory, stop and raise it. **Once code and tests exist for a point, they win**, and the gap goes into Appendix B of the LLD (the delta report, numbered entries).
 - **Stay in scope:** no augmenter, no production DSS writer, no B-LTA, no algorithm agility (ECDSA P-256 with SHA-256 only), no `cmd/sealverify`.
@@ -97,7 +97,7 @@ Deadline (`SEALING_SEAL_TIMEOUT`, default 12s) → bulkhead slot → latest key 
 
 ### Metrics
 
-`platform_sealing_operations_total{operation, outcome, reason}` (`outcome` is `success` or `error`, never `failure`), `platform_sealing_duration_seconds{operation, outcome}`, `platform_sealing_chain_cache_entries`. Built with `gincommon.NewShared*Vec`; status `proposed` until observability governance ratifies them. Spans: `sealing.<operation>` and `sealing.<dependency>.<operation>` through `gincommon.StartSpan` (client spans) with `outcome` and `key_version` via `SetSpanAttribute`. No tenant id, digest, key name or error text as a label or attribute.
+`platform_sealing_operations_total{operation, outcome, reason}` (`outcome` is `success` or `error`, never `failure`), `platform_sealing_duration_seconds{operation}`, `platform_sealing_chain_cache_entries`. Built with `gincommon.NewShared*Vec`; status `proposed` until observability governance ratifies them. Spans: `sealing.<operation>` and `sealing.<dependency>.<operation>` through `gincommon.StartSpan` (client spans) with `outcome` and `key_version` via `SetSpanAttribute`. No tenant id, digest, key name or error text as a label or attribute.
 
 ### Key Configuration Defaults
 
@@ -114,7 +114,7 @@ Deadline (`SEALING_SEAL_TIMEOUT`, default 12s) → bulkhead slot → latest key 
 
 ## Key Environment Variables
 
-Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OPENBAO_AUTH_ROLE`, `OPENBAO_TOKEN_FILE`; `TSA_URL`, `TSA_MESH_MTLS`, `TSA_POLICY_OID`, `TSA_PREVIOUS_POLICY_OIDS`, `TSA_MAX_CLOCK_SKEW`, `TSA_TIMEOUT`, `TSA_RETRIES`, `TSA_TRUST_BUNDLE_ROOTS_FILE`, `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` (`TSA_TRUST_BUNDLE_FILE` is deprecated); `AUGMENTER_URL`, `AUGMENTER_MESH_MTLS`, `AUGMENTER_TIMEOUT`, `AUGMENTER_RETRIES`, `AUGMENTER_MAX_PDF_BYTES`; `SEALING_TRUST_BUNDLE_ROOTS_FILE`, `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE`, `SEALING_SEAL_TIMEOUT`, `SEALING_MAX_PDF_BYTES`, `SEALING_MAX_MARK_BYTES`, `SEALING_FIELD_LIMIT_BYTES`, `SEALING_MAX_CONCURRENT_SEALS`. The library does not read `APP_ENV` or observability variables: those belong to `platform-gincommon`. E2E: `AUGMENTER_IMAGE` (default `platform-pades-augmenter:dev`).
+Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OPENBAO_AUTH_ROLE`, `TRANSIT_MOUNT`, `TRANSIT_SEALING_KEY_TEMPLATE`, `TRANSIT_SEALING_CHAIN_PATH_TEMPLATE`, `TRANSIT_TIMEOUT`, `TRANSIT_RETRIES`, `OPENBAO_TOKEN_FILE`; `TSA_URL`, `TSA_MESH_MTLS`, `TSA_POLICY_OID`, `TSA_PREVIOUS_POLICY_OIDS`, `TSA_MAX_CLOCK_SKEW`, `TSA_TIMEOUT`, `TSA_RETRIES`, `TSA_TRUST_BUNDLE_ROOTS_FILE`, `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` (`TSA_TRUST_BUNDLE_FILE` is deprecated); `AUGMENTER_URL`, `AUGMENTER_MESH_MTLS`, `AUGMENTER_TIMEOUT`, `AUGMENTER_RETRIES`, `AUGMENTER_MAX_PDF_BYTES`; `SEALING_TRUST_BUNDLE_ROOTS_FILE`, `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE`, `SEALING_SEAL_TIMEOUT`, `SEALING_MAX_PDF_BYTES`, `SEALING_MAX_MARK_BYTES`, `SEALING_FIELD_LIMIT_BYTES`, `SEALING_MAX_CONCURRENT_SEALS`. The library does not read `APP_ENV` or observability variables: those belong to `platform-gincommon`. E2E: `AUGMENTER_IMAGE` (default `platform-pades-augmenter:dev`).
 
 ## Test Layout
 

@@ -91,7 +91,7 @@ Dependabot version updates are disabled (`.github/dependabot.yml.disabled`); a b
 |-------|----------|-------|
 | Unit | `test/unit/` | Black-box with the fakes of `pkg/sealtest`; no Docker, no real network |
 | Contract | `test/contract/` | Byte-compat goldens of the library's own output and the observed EU DSS output |
-| Integration | `test/integration/` | A real OpenBao dev container (`-tags=integration`); the tests that need the real augmenter use `-tags=augmenter` |
+| Integration | `test/integration/` | A real OpenBao dev container (`-tags=integration`) |
 | E2E | `test/e2e/` | Real OpenBao, Sigstore TSA, PKI and the augmenter image (`make test-e2e`, or the manual **E2E** workflow) |
 | Fuzz | `test/unit/` | `FuzzOpenPDF`, `FuzzParseToken` (`make fuzz-smoke`) |
 

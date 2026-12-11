@@ -4,7 +4,7 @@ The platform's shared **sealing library**: the system of record for how a Go ser
 
 **Repository:** `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing`
 **Module:** `go 1.27.0` directive · `toolchain go1.27.5` · private module · **never deployed**: adopters import `pkg/`, and the only artefact is the Go module version a tag publishes
-**Design:** [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) (rev 1.10); where the code differs, [Appendix B of the LLD](docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report) says how, and once code lands, code and tests win. Layering is `core ← adapter ← pkg`; only three adapters open network connections. Logs, metrics and traces go through `platform-gincommon` only.
+**Design:** [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) (rev 1.12); where the code differs, [Appendix B of the LLD](docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report) says how, and once code lands, code and tests win. Layering is `core ← adapter ← pkg`; only three adapters open network connections. Logs, metrics and traces go through `platform-gincommon` only.
 
 > **Status:** `v0.1.0` in development, **not tagged**. [ARCHITECTURE.md](ARCHITECTURE.md) has the status table of what exists. Not yet: the golden fixtures from the Tender Service's output (LLD §14.3), which are run before Tender adopts the library (delta #50).
 
@@ -262,7 +262,7 @@ Call `sealing.InitMetrics()` **after** `gincommon.ObservabilityMiddlewares` has 
 | Signal | Name |
 |---|---|
 | Counter | `platform_sealing_operations_total{operation, outcome, reason}` (`outcome` is `success` or `error`) |
-| Histogram | `platform_sealing_duration_seconds{operation, outcome}` |
+| Histogram | `platform_sealing_duration_seconds{operation}` |
 | Gauge | `platform_sealing_chain_cache_entries` |
 | Spans | `sealing.<operation>` (`record`, `verify`, `verify_pdf`, `pdf`, `stamp`, `anchor`, …) and client spans `sealing.<dependency>.<operation>` for OpenBao, the TSA and the augmenter; attributes `outcome` and `key_version` |
 
@@ -348,19 +348,22 @@ UPDATE_GOLDEN=1 go test ./contract   # refresh the byte-compat fixtures (review 
 
 ### Coverage
 
-`make test-ci` (CI: `scripts/coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **95%** statement coverage in `pkg/` and in `internal/core/`, measured on the merged profile with `-coverpkg`. Tests live in the separate `test/` module, so plain `go test ./...` in the root shows 0% for source packages. The current totals are `pkg/` 96.0% and `internal/core/` 97.4%.
+`make test-ci` (CI: `.github/scripts/coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **95%** statement coverage in `pkg/` and in `internal/core/`, measured on the merged profile with `-coverpkg`. Tests live in the separate `test/` module, so plain `go test ./...` in the root shows 0% for source packages. The current totals are `pkg/` 96.0% and `internal/core/` 97.4%.
 
 ---
 
 ## Environment variables
 
-Read once by `config.FromEnv` at startup. A required value that is missing, or any value that does not parse, is an `ErrConfig` startup failure.
+Read once by `config.FromEnv` at startup. A value that does not parse is an `ErrConfig` startup failure, and so is a missing `AUGMENTER_URL` or `TSA_TRUST_BUNDLE_ROOTS_FILE`; the other **required** values are refused by their constructors (`transit.New`, `tsa.New`) at startup.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `OPENBAO_ADDR` | **required** | OpenBao base URL (HTTPS) |
 | `OPENBAO_CA_FILE` | — | PEM CA that signs OpenBao's certificate |
 | `OPENBAO_AUTH_ROLE` | — | Kubernetes auth role |
+| `TRANSIT_MOUNT` | — | The transit mount (for example `transit-sealing`); `transit.New` refuses an empty value |
+| `TRANSIT_SEALING_KEY_TEMPLATE`, `TRANSIT_SEALING_CHAIN_PATH_TEMPLATE` | — | Key name and KV v2 chain path; each must contain `{tenant_id}` |
+| `TRANSIT_TIMEOUT`, `TRANSIT_RETRIES` | `1s`, `1` | One attempt, and extra attempts after a network error, 5xx or a 403 re-login |
 | `OPENBAO_TOKEN_FILE` | — | A static token file for local development; empty means Kubernetes auth |
 | `TSA_URL` | **required** | RFC 3161 endpoint |
 | `TSA_MESH_MTLS` | `false` | Plain HTTP to a mesh sidecar that does mTLS |
@@ -514,7 +517,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the rules (small one-concer
 | Document | Description |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Layer model, flow diagrams, invariants, failure domains, threat model |
-| [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) | Low-level design (rev 1.10) |
+| [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) | Low-level design (rev 1.12) |
 | [Appendix B of the LLD](docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report) | Where the code departs from the LLD |
 | [`docs/test-matrix.md`](docs/test-matrix.md) | Invariants against the tests that pin them |
 | [`docs/observability/metric-registry.md`](docs/observability/metric-registry.md) | Generated metric inventory (`make metrics-doc`) |

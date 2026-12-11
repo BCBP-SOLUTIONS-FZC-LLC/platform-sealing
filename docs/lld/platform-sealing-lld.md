@@ -10,9 +10,9 @@
 | Status | **Draft, rev 1.12 (2026-12-11). Implemented in code as `v0.1.0` (in development, not tagged).** The library is built and its tests pass; the Tender golden fixtures are still to run before Tender adopts it (delta #50). The code and its tests win over this document where they differ, and Appendix B records each difference. It is an extraction of code the Tender Service already runs (Appendix A) |
 | Origin | Tender LLD §7.4.1 and open items §16.16 (key service) and §16.17 (timestamp service, item B8). Tender asked Platform and IAM who should own signing and timestamping. IAM answered on 2026-12-10: a shared library, not an IAM service (§1.2) |
 | Contract owners | Tender Service LLD §7.4.1, §16.16 and §16.17 define the first adopter's contract. The OpenBao transit mount, per-tenant keys, certificates and policies are Platform's (§2.2). This library implements those contracts and never redefines them. Where this LLD and the Tender LLD disagree on what the Tender Service needs, the Tender LLD wins and the gap is recorded in §16 |
-| Governing standard | Enterprise Platform Observability Standard ([`docs/observability/README.md`](../observability/README.md)) |
+| Governing standard | Enterprise Platform Observability Standard (`docs/observability/`, see [`metric-registry.md`](../observability/metric-registry.md)) |
 | Sibling designs | `platform-gincommon` (registry, `metricslint`, identity rules), `platform-audit` (the closest model for a ports-and-adapters library with Tier 1 metrics), `platform-events`, `platform-pgcommon` |
-| Companion documents | [`ARCHITECTURE.md`](../../ARCHITECTURE.md) (diagrams, invariants), [`README.md`](../../README.md) (integration guide), [`VERSIONING.md`](../../VERSIONING.md), [`CHANGELOG.md`](../../CHANGELOG.md). All four are to be written with the first code |
+| Companion documents | [`ARCHITECTURE.md`](../../ARCHITECTURE.md) (diagrams, invariants), [`README.md`](../../README.md) (integration guide), [`VERSIONING.md`](../../VERSIONING.md), [`CHANGELOG.md`](../../CHANGELOG.md).|
 | Deployment stage | Library — **never deployed**. Consumed with `go get`. No service image |
 
 ### Revision history

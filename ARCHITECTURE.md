@@ -6,7 +6,7 @@ This document describes the internal structure, dependency rules and runtime flo
 
 The design is `docs/lld/platform-sealing-lld.md` (rev 1.12). Where code and LLD differ, the difference is in Appendix B of the LLD (`docs/lld/platform-sealing-lld.md`); once code lands, code and tests win. Diagrams come from `docs/architecture/mermaid/*.mmd` and are embedded byte for byte; `make docs-check` fails on drift.
 
-**Does not own:** the key service and the key itself (OpenBao transit: no private key is ever in this process); the per-tenant signing certificate chain and its issuance (Platform PKI, read from OpenBao KV v2); the timestamp authority; the B-LT augmentation (`platform-pades-augmenter`, an EU DSS service: not trusted, every output is re-checked); persistence of the `Seal` (the adopter stores it in its own transaction: no `database/sql`, outbox or broker here); logs, metrics and traces as infrastructure (`platform-gincommon` is the only route); encryption (separate concern, SL-D-2); B-LTA, algorithm agility and a verify command line (out of scope, frozen by the brief); ratifying the `platform_sealing_*` metrics (observability governance).
+**Does not own:** the key service and the key itself (OpenBao transit: no private key is ever in this process); the per-tenant signing certificate chain and its issuance (Platform PKI, read from OpenBao KV v2); the timestamp authority; the B-LT augmentation (`platform-pades-augmenter`, an EU DSS service: not trusted, every output is re-checked); persistence of the `Seal` (the adopter stores it in its own transaction: no `database/sql`, outbox or broker here); logs, metrics and traces as infrastructure (`platform-gincommon` is the only route); encryption (separate concern, SL-D-2); B-LTA, algorithm agility and a verify command line (out of scope, frozen by the LLD); ratifying the `platform_sealing_*` metrics (observability governance).
 
 ---
 
@@ -477,7 +477,7 @@ The exact constructor arguments are in the package documentation and the README.
 - **Readiness.** `sealing.Probe` checks the key service, the TSA and the augmenter once; wire it to the readiness probe, not to liveness.
 - **Verification needs no network.** `seal.Verifier` and `pades.Verifier` take a `PublicKeySource`; `transit.NewArchiveKeySource` serves public keys from an `fs.FS`, so an auditor verifies years later with the archive and the trust bundles only.
 
-Environment variables read by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OPENBAO_AUTH_ROLE`, `OPENBAO_TOKEN_FILE`; `TSA_URL`, `TSA_MESH_MTLS`, `TSA_POLICY_OID`, `TSA_PREVIOUS_POLICY_OIDS`, `TSA_MAX_CLOCK_SKEW`, `TSA_TIMEOUT`, `TSA_RETRIES`, `TSA_TRUST_BUNDLE_ROOTS_FILE`, `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` (the single-file `TSA_TRUST_BUNDLE_FILE` is deprecated); `AUGMENTER_URL`, `AUGMENTER_MESH_MTLS`, `AUGMENTER_TIMEOUT`, `AUGMENTER_RETRIES`, `AUGMENTER_MAX_PDF_BYTES`; `SEALING_TRUST_BUNDLE_ROOTS_FILE`, `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE`, `SEALING_SEAL_TIMEOUT`, `SEALING_MAX_PDF_BYTES`, `SEALING_MAX_MARK_BYTES`, `SEALING_FIELD_LIMIT_BYTES`, `SEALING_MAX_CONCURRENT_SEALS`. Values are read once; nothing is reloaded.
+Environment variables read by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OPENBAO_AUTH_ROLE`, `TRANSIT_MOUNT`, `TRANSIT_SEALING_KEY_TEMPLATE`, `TRANSIT_SEALING_CHAIN_PATH_TEMPLATE`, `TRANSIT_TIMEOUT`, `TRANSIT_RETRIES`, `OPENBAO_TOKEN_FILE`; `TSA_URL`, `TSA_MESH_MTLS`, `TSA_POLICY_OID`, `TSA_PREVIOUS_POLICY_OIDS`, `TSA_MAX_CLOCK_SKEW`, `TSA_TIMEOUT`, `TSA_RETRIES`, `TSA_TRUST_BUNDLE_ROOTS_FILE`, `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` (the single-file `TSA_TRUST_BUNDLE_FILE` is deprecated); `AUGMENTER_URL`, `AUGMENTER_MESH_MTLS`, `AUGMENTER_TIMEOUT`, `AUGMENTER_RETRIES`, `AUGMENTER_MAX_PDF_BYTES`; `SEALING_TRUST_BUNDLE_ROOTS_FILE`, `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE`, `SEALING_SEAL_TIMEOUT`, `SEALING_MAX_PDF_BYTES`, `SEALING_MAX_MARK_BYTES`, `SEALING_FIELD_LIMIT_BYTES`, `SEALING_MAX_CONCURRENT_SEALS`. Values are read once; nothing is reloaded.
 
 ---
 
@@ -527,7 +527,7 @@ All signals go through `platform-gincommon` (SL-D-3). The library imports no `pr
 | Signal | Name | Notes |
 |---|---|---|
 | Counter | `platform_sealing_operations_total{operation, outcome, reason}` | `outcome` is `success` or `error` (the registry's `failure` is unused, delta #55); `reason` is one of the bounded `sealerr` reasons |
-| Histogram | `platform_sealing_duration_seconds{operation, outcome}` | one observation per operation |
+| Histogram | `platform_sealing_duration_seconds{operation}` | one observation per operation |
 | Gauge | `platform_sealing_chain_cache_entries` | size of the bounded certificate-chain cache |
 | Span | client spans per call to OpenBao, the TSA and the augmenter | `gincommon.StartSpan` with `WithSpanKind`; attributes `outcome` and `key_version` through `SetSpanAttribute` |
 | Logs | through the injected `gincommon.Logger` (`WithLogger`) | never contain a secret, a digest as a label, a tenant id as a label or free text from a peer |
@@ -627,7 +627,7 @@ SemVer over `pkg/*` ([VERSIONING.md](VERSIONING.md)). The sealed formats are fro
 - **E2E** (`test/e2e/`, build tag `e2e`, `make test-e2e`, manual workflow `e2e.yml`). Real OpenBao, the Sigstore TSA, a PKI (`pkisrv`) and the real `platform-pades-augmenter` image: SealPDF through the augmenter, record seal and verify, key rotation, certificate states, probe, outages, offline verification, revocation as failure, concurrent seals, PDF content kept out of the augmenter's logs, and the 20 MiB size limit.
 - **Fuzz.** `FuzzOpenPDF` and `FuzzParseToken`, a short run in CI (`make fuzz-smoke`).
 
-The coverage gate (`scripts/coverage-gate.sh`, in `make test-ci`) is **≥ 95% in `pkg/` and in `internal/core/`**, measured on the merged profile of unit, contract and integration tests under `-race`. `docs/test-matrix.md` maps each SL-INV and each LLD §14.5 test to the test that pins it.
+The coverage gate (`.github/scripts/coverage-gate.sh`, in `make test-ci`) is **≥ 95% in `pkg/` and in `internal/core/`**, measured on the merged profile of unit, contract and integration tests under `-race`. `docs/test-matrix.md` maps each SL-INV and each LLD §14.5 test to the test that pins it.
 
 ---
 
