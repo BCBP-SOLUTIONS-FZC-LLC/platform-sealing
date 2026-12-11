@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package e2e runs the library against the compose stack of compose.yml: a real
+// Package e2e runs the library against the compose stack of docker-compose.yaml at the repository root: a real
 // OpenBao, the real platform-pades-augmenter (EU DSS) and the test PKI and TSA
 // (LLD §14.2). It is started and stopped by TestMain.
 package e2e
@@ -89,7 +89,7 @@ func sh(name string, args ...string) (string, error) {
 }
 
 func compose(args ...string) (string, error) {
-	return sh("docker", append([]string{"compose", "-f", "compose.yml", "-p", project}, args...)...)
+	return sh("docker", append([]string{"compose", "-f", "../../docker-compose.yaml", "-p", project}, args...)...)
 }
 
 func hostPort(service string, port int) (string, error) {
