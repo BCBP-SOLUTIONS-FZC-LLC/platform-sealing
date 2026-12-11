@@ -129,6 +129,13 @@ func up() error {
 		return err
 	}
 	workDir, _ = filepath.Abs(workDir)
+	// MkdirTemp makes the directory 0700. The containers mount it and the
+	// augmenter runs as a non-root user: on Linux (a CI runner) it could not
+	// traverse a 0700 directory and failed with "file not readable:
+	// /e2e/pki/root.pem". Docker Desktop on macOS hides this.
+	if err = os.Chmod(workDir, 0o755); err != nil { //nolint:gosec // throwaway test directory read by containers
+		return err
+	}
 	project = "sealing-e2e-" + strings.ToLower(uuid.NewString()[:8])
 	if err = os.Mkdir(filepath.Join(workDir, "pki"), 0o755); err != nil { //nolint:gosec // read by containers
 		return err
