@@ -300,7 +300,7 @@ make help         # every target
 
 ```sh
 make ci                             # all CI gates in one go
-make test-ci                        # unit + contract + integration, -race, merged coverage, the 95% gate
+make test-ci                        # unit + contract + integration, -race, merged coverage, the 98% gate
 make test-unit test-contract        # the fast loop
 make lint arch-lint                 # golangci-lint and the import rules (LLD §13.2)
 make metrics-lint docs-check        # observability registry and diagram drift
@@ -348,7 +348,7 @@ UPDATE_GOLDEN=1 go test ./contract   # refresh the byte-compat fixtures (review 
 
 ### Coverage
 
-`make test-ci` (CI: `.github/scripts/coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **95%** statement coverage in `pkg/` and in `internal/core/`, measured on the merged profile with `-coverpkg`. Tests live in the separate `test/` module, so plain `go test ./...` in the root shows 0% for source packages. The current totals are `pkg/` 96.0% and `internal/core/` 97.4%.
+`make test-ci` (CI: `.github/scripts/coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **98%** statement coverage in `pkg/` (without `pkg/sealtest`, which is test support: its uncovered statements are failures of `crypto/rand`, ASN.1 marshalling and key generation that cannot be provoked; delta #59) and in `internal/core/`, measured on the merged profile with `-coverpkg`. Tests live in the separate `test/` module, so plain `go test ./...` in the root shows 0% for source packages. The current figures are `pkg/` 98.6%, `internal/core/` 98.2% and `pkg/sealtest/` 94.4% (information only).
 
 ---
 
@@ -453,7 +453,7 @@ SemVer over `pkg/*` ([VERSIONING.md](VERSIONING.md)); history in [CHANGELOG.md](
 Six workflow files; shell logic lives in `.github/scripts/`; every action is pinned to a full commit SHA; Dependabot version updates are **disabled** (`.github/dependabot.yml.disabled`, re-enable with `git mv`).
 
 - **`ci.yml`**: orchestrator (push and PR to `main`, skipping Markdown and Mermaid-only commits): `validate-test` ∥ `validate-quality`; then `trivy` (CVE scan of the module graph, with SARIF and a CycloneDX SBOM) ∥ `smoke` (a consumer module outside this one builds the public packages and checks that every constructor fails closed); then `pr-summary` on pull requests. There is no image build or push: the library ships no image.
-- **`validate-test.yml`** (reusable): `make mod-verify` → `make test-ci` (unit + contract + integration, `-race`, merged coverage, the 95% gate) → upload coverage; plus a fuzz-smoke job.
+- **`validate-test.yml`** (reusable): `make mod-verify` → `make test-ci` (unit + contract + integration, `-race`, merged coverage, the 98% gate) → upload coverage; plus a fuzz-smoke job.
 - **`validate-quality.yml`** (reusable): toolchain pin → module verify → HTML-escape guard → `gofmt` → tidy drift in the three modules → vet → lint (golangci-lint + arch-lint + import checks) → docs-check → `metrics-lint` → `govulncheck`.
 - **`changelog-check.yml`**: PRs touching `internal/`, `pkg/` or `go.mod` must update `CHANGELOG.md`.
 - **`release.yml`** (`v*` tags or manual): `verify` → the CI gates at the tag → `GitHub Release`.

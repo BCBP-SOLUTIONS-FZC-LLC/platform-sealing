@@ -22,7 +22,7 @@ Provide a clear description of the changes and the LLD section they implement (�
 - [ ] Contract (byte-compat) tests unchanged, or changed on purpose (`make test-contract`)
 - [ ] Integration tests added/updated (`make test-integration`, real OpenBao)
 - [ ] `make test-e2e` run if the change touches OpenBao, the TSA, the augmenter or `SealPDF` (or the manual E2E workflow)
-- [ ] All tests passing with race detector and the coverage gate (`make test-ci`: ≥ 95% in `pkg/` and `internal/core/`)
+- [ ] All tests passing with race detector and the coverage gate (`make test-ci`: ≥ 98% in `pkg/` (without `pkg/sealtest`) and `internal/core/`)
 - [ ] `make fuzz-smoke` run if a parser changed (`internal/adapter/pdf`, token parsing)
 - [ ] Manual testing performed (if required)
 

@@ -1,7 +1,7 @@
 Run the test suite for this project.
 
 - Default: `make test-unit test-contract` (fast, no Docker).
-- Full gate: `make test-ci` (unit + integration + contract with `-race`, merged coverage, the 95% gate in `pkg/` and `internal/core/`). The integration suite needs Docker.
+- Full gate: `make test-ci` (unit + integration + contract with `-race`, merged coverage, the 98% gate in `pkg/` (without `pkg/sealtest`) and `internal/core/`). The integration suite needs Docker.
 - If the user specifies a layer:
   - unit → `make test-unit`
   - contract → `make test-contract`

@@ -74,7 +74,7 @@ help:
 	@echo "  make metrics-lint     - collectors vs registry entries; generated metric-registry.md up to date"
 	@echo "  make metrics-doc      - regenerate docs/observability/metric-registry.md"
 	@echo "  make test             - unit + contract + integration tests (integration needs Docker)"
-	@echo "  make test-ci          - race detector + merged coverage + the 95% gate (used in CI)"
+	@echo "  make test-ci          - race detector + merged coverage + the 98% gate (used in CI)"
 	@echo "  make test-unit        - unit tests only (no Docker)"
 	@echo "  make test-contract    - byte-compat fixtures (UPDATE_GOLDEN=1 refreshes them after a reviewed format change)"
 	@echo "  make test-integration - OpenBao dev container suite (requires Docker)"
@@ -204,7 +204,7 @@ test:
 	$(TEST_MOD) $(GO) test $(TEST_INT_PKGS) -tags=integration -count=1 -timeout 1200s
 
 # test-ci: race detector + merged coverage, then the coverage gate (LLD §13.2:
-# >= 95 % in pkg/... and internal/core/...).
+# >= 98 % in pkg/... without pkg/sealtest, and in internal/core/...).
 .PHONY: test-ci
 test-ci: | .coverage
 	$(MAKE) _test-unit _test-integration _test-contract

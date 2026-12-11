@@ -1,5 +1,5 @@
 # Reusable workflow — test gate.
-# Race detector (unit · integration · contract) + merged coverage (≥ 95% in
+# Race detector (unit · integration · contract) + merged coverage (≥ 98% in
 # pkg/ and internal/core/, LLD §13.2) in one run, plus a fuzz smoke.
 # The e2e suite needs the augmenter image and is not run here: see e2e.yml.
 # Called by ci.yml and release.yml. Gates the release.
@@ -65,7 +65,7 @@ jobs:
 
       # Do not lower this threshold. Runs again here only to publish the total
       # as a job output.
-      - name: Coverage threshold gate (≥ 95%)
+      - name: Coverage threshold gate (≥ 98%)
         id: gate
         run: bash .github/scripts/coverage-gate.sh
 

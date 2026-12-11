@@ -103,7 +103,7 @@ Every invariant (SL-INV-1 to 13) and canonical test (LLD §14.5) has a named tes
 make race
 ```
 
-`make test-ci` runs unit, contract and integration tests with `-race`, merges the coverage and fails below **95 %** in `pkg/` and in `internal/core/`. Do not lower the threshold.
+`make test-ci` runs unit, contract and integration tests with `-race`, merges the coverage and fails below **98 %** in `pkg/` (without `pkg/sealtest`, which is test support) and in `internal/core/`. Do not lower the threshold.
 
 ## Linting
 

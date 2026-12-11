@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Coverage gate (LLD §13.2): statement coverage of the merged profile must be
-# at least COVERAGE_THRESHOLD (default 95%) for each of pkg/... and
+# Coverage gate (LLD §13.2, delta #59): statement coverage of the merged profile
+# must be at least COVERAGE_THRESHOLD (default 98%) for each of pkg/... and
 # internal/core/... (measured together per group; a group with no statements
-# yet, as in the Phase 0 skeleton, passes). Do not lower it. Prints the total
-# for information.
+# yet passes). pkg/sealtest is not part of the pkg/ group: it is test support
+# whose uncovered statements are failures of the standard library (rand,
+# ASN.1 marshalling, key generation) that cannot be provoked; it is printed
+# for information. Do not lower the threshold. Prints the total for
+# information.
 set -euo pipefail
 
-THRESHOLD="${COVERAGE_THRESHOLD:-95}"
+THRESHOLD="${COVERAGE_THRESHOLD:-98}"
 MOD=github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing
 PROFILE="${1:-coverage.out}"
 
@@ -15,11 +18,13 @@ test -f "$PROFILE" || {
   exit 1
 }
 
-# pct <prefix>: statement coverage of every block whose file starts with prefix.
+# pct <prefix> [<excluded prefix>]: statement coverage of every block whose file
+# starts with prefix and not with the excluded prefix.
 pct() {
-  awk -v pfx="$1" 'NR > 1 {
+  awk -v pfx="$1" -v excl="${2:-}" 'NR > 1 {
       split($1, a, ":"); f = a[1]
       if (index(f, pfx) != 1) next
+      if (excl != "" && index(f, excl) == 1) next
       key = $1; n = $2 + 0; c = $3 + 0
       if (!(key in stmts)) { stmts[key] = n }
       if (c > 0) hit[key] = 1
@@ -35,9 +40,13 @@ total=$(go tool cover -func="$PROFILE" | tail -1 | awk '{print $3}' | tr -d '%')
 echo "Total coverage (internal/... and pkg/...): ${total}%"
 [ -n "${GITHUB_OUTPUT:-}" ] && echo "pct=${total}" >> "$GITHUB_OUTPUT"
 
+echo "  pkg/sealtest/        $(pct "${MOD}/pkg/sealtest/")%  (test support, not gated)"
+
 status=0
 for group in pkg/ internal/core/; do
-  p=$(pct "${MOD}/${group}")
+  excl=""
+  [ "$group" = "pkg/" ] && excl="${MOD}/pkg/sealtest/"
+  p=$(pct "${MOD}/${group}" "$excl")
   ok=$(awk -v p="$p" -v t="$THRESHOLD" 'BEGIN { print (p+0 < t) ? "FAIL" : "OK" }')
   printf '  %-20s %6s%%  %s\n' "$group" "$p" "$ok"
   if [ "$ok" = "FAIL" ]; then

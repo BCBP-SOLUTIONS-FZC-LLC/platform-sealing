@@ -18,7 +18,7 @@ The code is the ground truth: `pkg/`, `internal/` (especially `internal/obsregis
 - **Flows:** the sealing, verification, timestamp and anchor descriptions and diagrams match the code (order of checks, which errors, which kinds).
 - **Config:** every env var, default (`SEALING_SEAL_TIMEOUT`, `TSA_TIMEOUT`, `AUGMENTER_MAX_PDF_BYTES`, `SEALING_MAX_CONCURRENT_SEALS`, cache size) and required/optional status against `pkg/config` and the package defaults.
 - **Errors and metrics:** the five kinds plus `ErrConfig`, the count and names of the bounded reasons, the three `platform_sealing_*` metrics, their labels, and `outcome` being `success` or `error`.
-- **Tooling:** `make` target names and what they do, the coverage gate (95% in `pkg/` and `internal/core/`) and current figures, workflow names and jobs, the hooks.
+- **Tooling:** `make` target names and what they do, the coverage gate (98% in `pkg/` without `pkg/sealtest`, and in `internal/core/`) and current figures, workflow names and jobs, the hooks.
 - **Tests:** test names cited in docs exist; `docs/test-matrix.md` matches.
 - **Status claims:** "not tagged", "not yet" items, delta numbers, the Go baseline and the platform-gincommon version agree across the documents.
 - **Cross-document agreement:** the same fact is stated the same way everywhere.

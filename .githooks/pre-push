@@ -4,7 +4,7 @@
 # contract (byte-compat) tests, govulncheck and the Trivy CVE scan of the module
 # graph (`make trivy`, the same check as ci.yml's "Trivy CVE scan" job; it needs
 # the trivy binary). The race run, the integration
-# suite and the 95% coverage gate stay in CI (`make test-ci` runs them locally);
+# suite and the 98% coverage gate stay in CI (`make test-ci` runs them locally);
 # the end-to-end suite is `make test-e2e`.
 # Skip once with `git push --no-verify` or SKIP_PREPUSH=1 git push; SKIP_TRIVY=1
 # git push skips only the Trivy scan. A push that

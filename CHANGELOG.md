@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Metric `outcome` is `success` or `error`**, matching the registry's enum (the registry's `failure` is unused; delta #55).
 - **Timestamp trust bundle:** `TSA_TRUST_BUNDLE_ROOTS_FILE` and `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` replace the single-file `TSA_TRUST_BUNDLE_FILE`, which is deprecated and reported in `Settings.Warnings`.
 
+- **Coverage gate is 98 %** in `pkg/` (without `pkg/sealtest`, which is test support and only reported) and in `internal/core/` (was 95 % in both; delta #59). Now `pkg/` 98.6 %, `internal/core/` 98.2 %.
 - **Lint:** `.golangci.yml` is in the layout of the IAM services (standard set plus `bodyclose`, `noctx`, `nilerr`, `unparam`; test code excluded from `noctx` and `unparam`). `canonical` now refuses, instead of passing, a JSON decode error that cannot occur; an unused return value of the metrics set swap was removed.
 
 ### Fixed

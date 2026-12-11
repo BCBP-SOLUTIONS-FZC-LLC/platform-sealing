@@ -38,7 +38,7 @@ make test-unit       # unit only (no Docker)
 make test-contract   # byte-compat goldens
 make test-integration # real OpenBao dev container (-tags=integration)
 make test-e2e        # docker compose: OpenBao, Sigstore TSA, PKI, real augmenter (-tags=e2e); needs AUGMENTER_IMAGE
-make test-ci         # unit + integration + contract with -race, merged coverage, the 95% gate (pkg/ and internal/core/)
+make test-ci         # unit + integration + contract with -race, merged coverage, the 98% gate (pkg/ and internal/core/)
 make race            # the three suites with -race, no gate
 make cover / cover-func # coverage HTML / by function (depend on test-ci)
 make fuzz-smoke      # FuzzOpenPDF and FuzzParseToken
@@ -125,7 +125,7 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 | `test/integration/` | Real OpenBao dev container (`-tags=integration`) |
 | `test/e2e/` | Compose stack: OpenBao, Sigstore TSA, PKI (`pkisrv`), the real augmenter (`-tags=e2e`); `mkbt` makes a B-T PDF |
 
-`docs/test-matrix.md` maps SL-INV-1 to 13 and the LLD §14.5 tests to the tests that pin them. Gate: **≥ 95%** in `pkg/` and `internal/core/` (currently 96.0% and 97.4%).
+`docs/test-matrix.md` maps SL-INV-1 to 13 and the LLD §14.5 tests to the tests that pin them. Gate: **≥ 98%** in `pkg/` (without `pkg/sealtest`, delta #59) and `internal/core/` (currently 98.6% and 98.2%).
 
 ## Current Status (2026-12-11)
 
@@ -154,7 +154,7 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` | push/PR to `main` (skips Markdown and diagram-only changes) | `validate-test` ∥ `validate-quality`; then `trivy` (CVE scan of the module graph, SARIF, SBOM) ∥ `smoke` (a consumer module outside this one, `.github/scripts/consumer-smoke.sh`) after `validate-test`; then `pr-summary` on PRs. No image jobs: the library ships none |
-| `validate-test.yml` (reusable) | called by `ci.yml`, `release.yml` | `make mod-verify`, `make test-ci` (race, coverage, the 95% gate), coverage upload, fuzz smoke |
+| `validate-test.yml` (reusable) | called by `ci.yml`, `release.yml` | `make mod-verify`, `make test-ci` (race, coverage, the 98% gate), coverage upload, fuzz smoke |
 | `validate-quality.yml` (reusable) | called by `ci.yml`, `release.yml` | toolchain pin, mod verify, HTML-escape guard, gofmt, tidy drift (3 modules), vet, lint + arch-lint, docs-check, metrics-lint, govulncheck |
 | `changelog-check.yml` | PR touching `internal/`, `pkg/`, `go.mod` | `CHANGELOG.md` must change |
 | `release.yml` | `v*` tags or manual | verify tag (on `main`, HEAD) and CHANGELOG section → gates at the tag → GitHub Release. **It does not create the tag** |

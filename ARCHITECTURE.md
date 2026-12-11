@@ -627,7 +627,7 @@ SemVer over `pkg/*` ([VERSIONING.md](VERSIONING.md)). The sealed formats are fro
 - **E2E** (`test/e2e/`, build tag `e2e`, `make test-e2e`, manual workflow `e2e.yml`). Real OpenBao, the Sigstore TSA, a PKI (`pkisrv`) and the real `platform-pades-augmenter` image: SealPDF through the augmenter, record seal and verify, key rotation, certificate states, probe, outages, offline verification, revocation as failure, concurrent seals, PDF content kept out of the augmenter's logs, and the 20 MiB size limit.
 - **Fuzz.** `FuzzOpenPDF` and `FuzzParseToken`, a short run in CI (`make fuzz-smoke`).
 
-The coverage gate (`.github/scripts/coverage-gate.sh`, in `make test-ci`) is **≥ 95% in `pkg/` and in `internal/core/`**, measured on the merged profile of unit, contract and integration tests under `-race`. `docs/test-matrix.md` maps each SL-INV and each LLD §14.5 test to the test that pins it.
+The coverage gate (`.github/scripts/coverage-gate.sh`, in `make test-ci`) is **≥ 98% in `pkg/` (without `pkg/sealtest`, delta #59) and in `internal/core/`**, measured on the merged profile of unit, contract and integration tests under `-race`. `docs/test-matrix.md` maps each SL-INV and each LLD §14.5 test to the test that pins it.
 
 ---
 
