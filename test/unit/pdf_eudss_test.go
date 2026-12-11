@@ -1,11 +1,17 @@
 package unit
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
+	"math/rand"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
+	"sort"
 	"testing"
 
 	"github.com/google/uuid"
@@ -88,4 +94,89 @@ func eudssVerifier(t *testing.T, kind string, opts ...pades.Option) *pades.Verif
 		t.Fatal(err)
 	}
 	return v
+}
+
+// TestPDF_EUDSSCertsOrder: EU DSS 6.5.1 writes the /Certs streams (and the VRI
+// /Cert array) in an order that varies between runs (augmenter LLD delta D6,
+// §7.5.2). The §7.5.4 checker and VerifyPDF must give the same answer for any
+// order. The references have equal width, so the arrays are permuted in place
+// inside the appended update and no offset moves; the signed revision is
+// untouched.
+func TestPDF_EUDSSCertsOrder(t *testing.T) {
+	t.Parallel()
+	arrays := regexp.MustCompile(`/Certs? \[([0-9 R]+)\]`)
+	for _, kind := range []string{"classic", "objstm"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			orig := fixture(t, "eudss-augmented-"+kind+".pdf")
+			sig, err := pdf.ReadSignature(orig)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := pdf.CheckRevisions(orig, sig.SignedEnd, 1<<20)
+			if err != nil || want == nil {
+				t.Fatal(err)
+			}
+			wantSet := certSet(want.Certs)
+			v := eudssVerifier(t, kind)
+
+			for seed := int64(0); seed < 12; seed++ {
+				raw := append([]byte(nil), orig...)
+				rng := rand.New(rand.NewSource(seed)) //nolint:gosec // test shuffle, not security
+				changed := false
+				for _, loc := range arrays.FindAllSubmatchIndex(raw, -1) {
+					if loc[0] < sig.SignedEnd {
+						t.Fatalf("array inside the signed revision at %d", loc[0])
+					}
+					refs := bytes.Split(bytes.TrimSpace(raw[loc[2]:loc[3]]), []byte(" R"))
+					var toks [][]byte
+					for _, r := range refs {
+						if len(bytes.TrimSpace(r)) > 0 {
+							toks = append(toks, append(bytes.TrimSpace(r), []byte(" R")...))
+						}
+					}
+					rng.Shuffle(len(toks), func(i, j int) { toks[i], toks[j] = toks[j], toks[i] })
+					joined := bytes.Join(toks, []byte(" "))
+					if len(joined) != loc[3]-loc[2] {
+						t.Fatalf("permutation changed the array width: %q", joined)
+					}
+					if !bytes.Equal(joined, raw[loc[2]:loc[3]]) {
+						changed = true
+					}
+					copy(raw[loc[2]:loc[3]], joined)
+				}
+				if seed == 0 && !changed {
+					t.Fatal("test did not reorder anything")
+				}
+				if !bytes.Equal(raw[:sig.SignedEnd], orig[:sig.SignedEnd]) {
+					t.Fatal("signed revision changed")
+				}
+
+				got, err := pdf.CheckRevisions(raw, sig.SignedEnd, 1<<20)
+				if err != nil || got == nil {
+					t.Fatalf("seed %d: §7.5.4 refused a reordered /Certs: %v", seed, err)
+				}
+				if !reflect.DeepEqual(certSet(got.Certs), wantSet) {
+					t.Fatalf("seed %d: certificate set changed", seed)
+				}
+				res, err := v.VerifyPDF(context.Background(), uuid.Nil, 1, raw)
+				if err != nil {
+					t.Fatalf("seed %d: VerifyPDF: %v", seed, err)
+				}
+				if res.Level != pades.LevelBLT {
+					t.Fatalf("seed %d: level %v", seed, res.Level)
+				}
+			}
+		})
+	}
+}
+
+// certSet is the sorted hex of the DER certificates, order-free.
+func certSet(certs [][]byte) []string {
+	out := make([]string, 0, len(certs))
+	for _, c := range certs {
+		out = append(out, hex.EncodeToString(c))
+	}
+	sort.Strings(out)
+	return out
 }
