@@ -3,7 +3,6 @@ package unit
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -19,10 +18,7 @@ import (
 // the Platform Observability Registry by the validator the Enterprise Platform
 // Observability Standard names for CI (gincommon's obsregistry): namespace,
 // naming, suffix, required labels, label vocabulary and values, cardinality.
-// Anything it reports as an error fails, except one known gap: the registry
-// entry says reason is empty on success but its value list has no empty value
-// (reported to platform-gincommon, delta #35). Warnings about proposed entries
-// are not failures.
+// Any error it reports fails. Warnings about proposed entries are not failures.
 func TestMetricsStandard_ScrapeValidates(t *testing.T) {
 	reg := prometheus.NewRegistry()
 	labelled := prometheus.WrapRegistererWith(prometheus.Labels{"domain": "documents", "service": "tender", "environment": "dev"}, reg)
@@ -61,9 +57,6 @@ func TestMetricsStandard_ScrapeValidates(t *testing.T) {
 		t.Fatal("nothing was validated")
 	}
 	for _, fd := range rep.Errors() {
-		if fd.Metric == "platform_sealing_operations_total" && fd.Rule == obsregistry.RuleLabelValue && strings.Contains(fd.Message, `reason=""`) {
-			continue
-		}
 		t.Errorf("not compliant with the registry: %s", fd)
 	}
 	t.Logf("%d families checked: %v", rep.Checked, rep.Tiers)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -236,9 +235,6 @@ func TestSealing_InitMetrics_FailsSoft(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, fd := range rep.Errors() {
-		if fd.Rule == obsregistry.RuleLabelValue && strings.Contains(fd.Message, `reason=""`) {
-			continue // the known registry gap, see TestMetricsStandard_ScrapeValidates
-		}
 		t.Errorf("real scrape: %s", fd)
 	}
 	if rep.Tiers["platform_sealing_operations_total"] == "" {

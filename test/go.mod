@@ -7,7 +7,7 @@ toolchain go1.27.5
 replace github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing => ../
 
 require (
-	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.10.0
+	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.10.1
 	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing v0.0.0-00010101000000-000000000000
 	github.com/digitorus/pdf v0.3.0
 	github.com/digitorus/pdfsign v1.0.0
