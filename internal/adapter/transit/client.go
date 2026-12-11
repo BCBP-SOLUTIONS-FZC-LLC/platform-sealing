@@ -55,6 +55,8 @@ type Config struct {
 	// Nil only in local environments (§4.4).
 	Bundle *trust.Bundle
 	Logger gincommon.Logger
+	// MaxChains bounds the chain cache; 0 means 4096.
+	MaxChains int
 	// ServiceAccountPath overrides ServiceAccountTokenPath (tests).
 	ServiceAccountPath string
 }
@@ -177,7 +179,7 @@ func (c *Client) once(ctx context.Context, method, path, token string, payload [
 	case resp.StatusCode == http.StatusForbidden:
 		c.dropToken(token)
 		return true, keyService(&statusError{Status: resp.StatusCode})
-	case resp.StatusCode >= 500:
+	case resp.StatusCode >= 500, resp.StatusCode == http.StatusTooManyRequests:
 		return true, keyService(&statusError{Status: resp.StatusCode})
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		return false, keyService(&statusError{Status: resp.StatusCode})
@@ -283,7 +285,7 @@ func (c *Client) login(ctx context.Context) (token string, lease time.Duration, 
 	defer func() { _ = resp.Body.Close() }()
 	raw, rerr := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	switch {
-	case resp.StatusCode >= 500:
+	case resp.StatusCode >= 500, resp.StatusCode == http.StatusTooManyRequests:
 		return "", 0, true, keyService(&statusError{Status: resp.StatusCode})
 	case resp.StatusCode != http.StatusOK:
 		return "", 0, false, keyService(fmt.Errorf("transit login: %w", &statusError{Status: resp.StatusCode}))

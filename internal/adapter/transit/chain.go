@@ -20,7 +20,38 @@ import (
 
 // chainEntry is a chain that was read, parsed and found to certify the transit
 // key of its version.
-type chainEntry struct{ chain []*x509.Certificate }
+type chainEntry struct {
+	chain    []*x509.Certificate
+	lastUsed time.Time
+}
+
+// defaultMaxChains bounds the chain cache. A tenant that is no longer sealing would
+// otherwise stay cached until the process ends; past the bound, entries with an
+// expired leaf go first, then the least recently used.
+const defaultMaxChains = 4096
+
+// evictLocked makes room for one entry. c.mu is held.
+func (c *Client) evictLocked() {
+	limit := c.cfg.MaxChains
+	if limit <= 0 {
+		limit = defaultMaxChains
+	}
+	if len(c.chains) < limit {
+		return
+	}
+	now := c.now()
+	var oldest string
+	for k, e := range c.chains {
+		if now.After(e.chain[0].NotAfter) {
+			delete(c.chains, k)
+		} else if oldest == "" || e.lastUsed.Before(c.chains[oldest].lastUsed) {
+			oldest = k
+		}
+	}
+	if len(c.chains) >= limit && oldest != "" {
+		delete(c.chains, oldest)
+	}
+}
 
 func noChain(cause error) error { return unavailable(sealerr.ReasonNoChain, cause) }
 
@@ -38,6 +69,9 @@ func (c *Client) chain(ctx context.Context, tenant uuid.UUID, version int, info 
 	cacheKey := tenant.String() + "/" + strconv.Itoa(version)
 	c.mu.Lock()
 	e := c.chains[cacheKey]
+	if e != nil {
+		e.lastUsed = c.now()
+	}
 	c.mu.Unlock()
 	if e != nil {
 		if err := c.usable(e.chain); err == nil {
@@ -62,7 +96,8 @@ func (c *Client) chain(ctx context.Context, tenant uuid.UUID, version int, info 
 		return nil, err
 	}
 	c.mu.Lock()
-	c.chains[cacheKey] = &chainEntry{chain: chain}
+	c.evictLocked()
+	c.chains[cacheKey] = &chainEntry{chain: chain, lastUsed: c.now()}
 	n := len(c.chains)
 	c.mu.Unlock()
 	metrics.SetChainCacheEntries(n)

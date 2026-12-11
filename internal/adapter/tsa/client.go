@@ -155,7 +155,7 @@ func (c *Client) once(ctx context.Context, query []byte) (reply []byte, retry bo
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch {
-	case resp.StatusCode >= 500:
+	case resp.StatusCode >= 500, resp.StatusCode == http.StatusTooManyRequests:
 		return nil, true, unavailable(sealerr.ReasonTimestampUnreachable, fmt.Errorf("tsa: HTTP %d", resp.StatusCode))
 	case resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated: // Sigstore's server answers 201
 		return nil, false, unavailable(sealerr.ReasonTimestampRefused, fmt.Errorf("tsa: HTTP %d", resp.StatusCode))

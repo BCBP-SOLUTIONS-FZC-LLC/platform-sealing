@@ -143,7 +143,7 @@ func (c *Client) once(ctx context.Context, hc *http.Client, pdf []byte) (out []b
 			return nil, false, invalid("augment: the augmenter refused the PDF it was sent (bad_input)")
 		}
 	}
-	if resp.StatusCode >= 500 {
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
 		return nil, true, unavailable(fmt.Errorf("augment: HTTP %d", resp.StatusCode))
 	}
 	return nil, false, invalid("augment: unexpected HTTP %d", resp.StatusCode)
