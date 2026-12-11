@@ -132,7 +132,7 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 - `v0.1.0` is the first release (2026-12-12); a maintainer creates the tag, never Claude or automation. Phase 0 is done. Phase 1 (adoption) waits on the Tender Service.
 - Implemented: record seal and verify, anchor, `SealPDF` and `VerifyPDF`, transit, TSA and augment clients, `sealtest`, `config.FromEnv`, `Probe`, metrics and spans through platform-gincommon v2.10.2, byte-compat fixtures, the OpenBao integration suite and the e2e suite (11 tests, all passing against the real augmenter), the production-readiness hardening (delta #56).
 - Not yet: golden fixtures from Tender's own output (delta #50, extraction validation before Tender adopts); an SL-R-1 repeat on real Tender output; Kubernetes-auth against a real cluster; an OpenBao PKI as the real PKI; the #31 CRL rule.
-- The pipeline, hooks, Makefile and docs follow platform-gincommon's layout. The pipeline has run on PR #1 (`chore/pipeline-docs-and-hardening`) and all jobs pass: test with the 98% gate, fuzz smoke, quality, Trivy and the consumer smoke test. The manual E2E workflow has not run on GitHub; `GO_PRIVATE_TOKEN` may lack read access to the augmenter repository for it. PR #1 is not merged.
+- The pipeline, hooks, Makefile and docs follow platform-gincommon's layout. `v0.1.0` is tagged and released (tag on the release commit `4224d35`; `release.yml` passed). The pipeline passes on `main`: test with the 98% gate, fuzz smoke, quality, OWASP Dependency-Check, Trivy, the consumer smoke test and the end-to-end suite (job `e2e`, against the published GHCR augmenter image). The manual `e2e.yml` builds the augmenter from any ref. The `e2e` job needs a token that can read the private GHCR package `platform-pades-augmenter`.
 
 ## Key Design Decisions
 
@@ -153,13 +153,13 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | push/PR to `main` (skips Markdown and diagram-only changes) | `validate-test` ∥ `validate-quality` ∥ `validate-dependencies` (OWASP Dependency-Check); then `trivy` (CVE scan of the module graph, SARIF, SBOM) ∥ `smoke` (a consumer module outside this one, `.github/scripts/consumer-smoke.sh`) after `validate-test`; then `pr-summary` on PRs. No image jobs: the library ships none |
+| `ci.yml` | push/PR to `main` (skips Markdown and diagram-only changes) | `validate-test` ∥ `validate-quality` ∥ `validate-dependencies` (OWASP Dependency-Check); then `trivy` (CVE scan of the module graph, SARIF, SBOM) ∥ `smoke` (a consumer module outside this one, `.github/scripts/consumer-smoke.sh`) ∥ `e2e` (`make test-e2e` against the published GHCR augmenter image; a skipped suite fails) after `validate-test`; then `pr-summary` on PRs. No image jobs: the library ships none |
 | `validate-test.yml` (reusable) | called by `ci.yml`, `release.yml` | `make mod-verify`, `make test-ci` (race, coverage, the 98% gate), coverage upload, fuzz smoke |
 | `validate-dependencies.yml` (reusable) | called by `ci.yml`, `release.yml` | OWASP Dependency-Check on the root `go.mod` (`.github/scripts/dependency-check.sh`, CVSS ≥ 7, suppressions in `config/dependency-check-suppressions.xml`); needs `NVD_API_KEY` |
 | `validate-quality.yml` (reusable) | called by `ci.yml`, `release.yml` | toolchain pin, mod verify, HTML-escape guard, gofmt, tidy drift (3 modules), vet, lint + arch-lint, docs-check, metrics-lint, govulncheck |
 | `changelog-check.yml` | PR touching `internal/`, `pkg/`, `go.mod` | `CHANGELOG.md` must change |
 | `release.yml` | `v*` tags or manual | verify tag (on `main`, HEAD) and CHANGELOG section → gates at the tag → GitHub Release. **It does not create the tag** |
-| `e2e.yml` | manual only | builds the augmenter image from its repository, runs `make test-e2e` |
+| `e2e.yml` | manual only | builds the augmenter image from any ref of its repository, runs `make test-e2e` |
 
 Required secrets: `GO_PRIVATE_TOKEN` (private modules) and `NVD_API_KEY` (Dependency-Check). Shell logic lives in `.github/scripts/`; actions are pinned to commit SHAs. Dependabot is disabled (`.github/dependabot.yml.disabled`).
 

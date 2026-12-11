@@ -2,9 +2,10 @@
 #
 # It starts docker-compose.yaml (OpenBao, the Sigstore timestamp authority, the
 # test PKI and the real platform-pades-augmenter image) and runs the TestE2E_*
-# tests against it. It needs the augmenter image, which is built here from the
-# platform-pades-augmenter repository, so it is not part of CI: run it from the
-# Actions tab before a release or after a change to the augmenter contract.
+# tests against it. CI (ci.yml, job e2e) runs the same suite against the
+# published augmenter image. This workflow builds the augmenter here from any
+# ref of the platform-pades-augmenter repository instead: run it from the
+# Actions tab to try an unreleased augmenter, or after a change to its contract.
 #
 # Secrets: GO_PRIVATE_TOKEN must also be able to read the
 # platform-pades-augmenter repository.

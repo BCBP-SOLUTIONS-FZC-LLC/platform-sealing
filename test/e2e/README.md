@@ -4,7 +4,7 @@
 `platform-pades-augmenter` image, and the test PKI/TSA) and runs
 `TestE2E_*` against it with `-tags=e2e`.
 
-In GitHub, run the **E2E** workflow from the Actions tab (`.github/workflows/e2e.yml`, manual trigger): it builds the
+In GitHub, the `e2e` job of `ci.yml` runs this suite on every push and pull request against the published augmenter image (it logs in to GHCR, because the package is private, and fails if any test is skipped). To try an augmenter that is not published, run the **E2E** workflow from the Actions tab (`.github/workflows/e2e.yml`, manual trigger): it builds the
 augmenter image from `platform-pades-augmenter` (input `augmenter_ref`, default `main`) and runs this suite; it fails if any
 test is skipped. It needs `GO_PRIVATE_TOKEN` to be able to read that repository.
 

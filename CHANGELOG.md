@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The end-to-end suite runs in CI** (`ci.yml`, job `e2e`, after `validate-test`, in parallel with `trivy` and `smoke`): `make test-e2e` through `docker-compose.yaml` (OpenBao, the Sigstore TSA, the test PKI) against the published `platform-pades-augmenter` image from GHCR; a skipped suite fails the job; the PR summary has a row for it. The manual `e2e.yml` stays, for an augmenter built from any ref. The job needs a token that can read the private GHCR package. CI only: no Go code changes.
+
 ### Not yet
 
 - Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).

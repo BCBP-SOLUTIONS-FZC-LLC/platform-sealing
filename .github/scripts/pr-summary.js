@@ -19,6 +19,7 @@ const rows = [
   ['OWASP Dependency-Check (CVSS ≥ 7)', 'validate-dependencies'],
   ['Trivy CVE scan (module graph)', 'trivy'],
   ['Consumer smoke test (public API from outside the module)', 'smoke'],
+  ['End-to-end suite (real OpenBao, TSA, PKI and the published augmenter)', 'e2e'],
 ];
 
 const table = rows
@@ -50,7 +51,7 @@ const body = [
   '|---|---|---|',
   table,
   '',
-  '🧪 The end-to-end suite (real OpenBao, TSA and augmenter) is the manual **E2E** workflow',
+  '🧪 The manual **E2E** workflow runs the same suite against an augmenter built from any ref',
   '🔍 [Security tab](https://github.com/' +
     context.repo.owner +
     '/' +

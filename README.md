@@ -441,7 +441,7 @@ SemVer over `pkg/*` ([VERSIONING.md](VERSIONING.md)); history in [CHANGELOG.md](
 
 ### Cutting a release
 
-1. Make sure `main` is green: `make ci`, and the manual **E2E** workflow on the same commit.
+1. Make sure `main` is green: `make ci`, and the `e2e` job of CI on the same commit (it runs `make test-e2e` against the published augmenter image).
 2. Add a `## [X.Y.Z]` section to `CHANGELOG.md` (move the Unreleased entries) and commit it.
 3. Tag the commit on `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`. A pre-release tag such as `vX.Y.Z-rc.1` may use its base version's CHANGELOG section.
 4. `release.yml` verifies that the tag points at HEAD and is reachable from `origin/main`, that the CHANGELOG has a section, then runs the same gates as CI at the tag and creates the GitHub Release.
@@ -452,15 +452,15 @@ SemVer over `pkg/*` ([VERSIONING.md](VERSIONING.md)); history in [CHANGELOG.md](
 
 Six workflow files; shell logic lives in `.github/scripts/`; every action is pinned to a full commit SHA; Dependabot version updates are **disabled** (`.github/dependabot.yml.disabled`, re-enable with `git mv`).
 
-- **`ci.yml`**: orchestrator (push and PR to `main`, skipping Markdown and Mermaid-only commits): `validate-test` ∥ `validate-quality`; then `trivy` (CVE scan of the module graph, with SARIF and a CycloneDX SBOM) ∥ `smoke` (a consumer module outside this one builds the public packages and checks that every constructor fails closed); then `pr-summary` on pull requests. There is no image build or push: the library ships no image.
+- **`ci.yml`**: orchestrator (push and PR to `main`, skipping Markdown and Mermaid-only commits): `validate-test` ∥ `validate-quality` ∥ `validate-dependencies`; then `trivy` (CVE scan of the module graph, with SARIF and a CycloneDX SBOM) ∥ `smoke` (a consumer module outside this one builds the public packages and checks that every constructor fails closed) ∥ `e2e` (the end-to-end suite through `docker-compose.yaml`: OpenBao, the Sigstore TSA, the test PKI and the published augmenter image from GHCR; a skipped suite fails the job); then `pr-summary` on pull requests. There is no image build or push: the library ships no image.
 - **`validate-test.yml`** (reusable): `make mod-verify` → `make test-ci` (unit + contract + integration, `-race`, merged coverage, the 98% gate) → upload coverage; plus a fuzz-smoke job.
 - **`validate-dependencies.yml`** (reusable): OWASP Dependency-Check on the root `go.mod` (CLI at a pinned version and SHA-256, experimental Go analyzer), blocking at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml` (reason, owner, expiry); needs the secret `NVD_API_KEY` and fails without it, by design. Trivy and govulncheck stay the primary gates.
 - **`validate-quality.yml`** (reusable): toolchain pin → module verify → HTML-escape guard → `gofmt` → tidy drift in the three modules → vet → lint (golangci-lint + arch-lint + import checks) → docs-check → `metrics-lint` → `govulncheck`.
 - **`changelog-check.yml`**: PRs touching `internal/`, `pkg/` or `go.mod` must update `CHANGELOG.md`.
 - **`release.yml`** (`v*` tags or manual): `verify` → the CI gates at the tag → `GitHub Release`.
-- **`e2e.yml`** (manual): builds the augmenter image from its repository and runs `make test-e2e`.
+- **`e2e.yml`** (manual): the same suite against an augmenter image built from any ref of its repository (input `augmenter_ref`), to try an unreleased augmenter.
 
-**Required repository secrets:** `GO_PRIVATE_TOKEN` (reads the private modules), `NVD_API_KEY` (a free NVD key; `validate-dependencies.yml` fails without it), and for `e2e.yml` read access to the augmenter repository. `CI_REPO_READ_TOKEN` is optional; the default token is used without it.
+**Required repository secrets:** `GO_PRIVATE_TOKEN` (reads the private modules), `NVD_API_KEY` (a free NVD key; `validate-dependencies.yml` fails without it), and, for the `e2e` job, a token that can read the private GHCR package `platform-pades-augmenter` (`CI_REPO_READ_TOKEN` or `GO_PRIVATE_TOKEN` with the packages scope, or the package's Actions access granted to this repository), and, for `e2e.yml`, read access to the augmenter repository. `CI_REPO_READ_TOKEN` is optional; the default token is used without it.
 
 ---
 
