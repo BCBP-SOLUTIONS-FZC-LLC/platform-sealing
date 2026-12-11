@@ -11,14 +11,17 @@ Module: `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` (Go 1.27).
 | Package | Use |
 |---|---|
 | `pkg/seal` | `RecordSealer.Record` (seal a value: canonical JSON, hash, transit signature, RFC 3161 token), `Verifier.Verify` and `VerifyAnchor`, `Seal` and `Anchor` JSON forms |
-| `pkg/pades` | `Verifier.VerifyPDF`: offline verification of a sealed PDF, B-T or B-LT |
+| `pkg/pades` | `PDFSealer.SealPDF` (PAdES-B-LT through the augmenter) and `Verifier.VerifyPDF` (offline) |
+| `pkg/transit` | OpenBao transit client: `seal.Signer`, `seal.ChainSource`, `seal.PublicKeySource`; `NewArchiveKeySource` for offline verification |
+| `pkg/tsa` | RFC 3161 client: `Stamp` for records, `Anchor` for digests |
+| `pkg/config` | `FromEnv` / `FromLookup`: fills every `Config` from the environment (LLD §12) |
 | `pkg/augment` | HTTP client for the PAdES augmentation service (`POST /v1/extend`) |
 | `pkg/trust` | Trust bundles (`LoadBundle`, `ParseBundle`) |
 | `pkg/sealerr` | Error kinds, `VerifyError`, bounded `Reason*` constants |
-| `pkg/sealing` | `InitMetrics` |
+| `pkg/sealing` | `InitMetrics`, `Probe` (readiness check, not for liveness) |
 | `pkg/sealtest` | Fakes for your tests: test CA, TSA, OpenBao transit over TLS, OCSP/CRL, PDF, augmenter |
 
-**Not yet available:** the OpenBao transit and timestamp clients (`pkg/transit`, `pkg/tsa`), `pades.PDFSealer` (`SealPDF`), `sealing.Probe` and `config.FromEnv`. They are built from the Tender Service's code and golden fixtures (LLD §19.1), which are not available yet. Until then, supply your own `seal.Signer` and `seal.Stamper`.
+**Not yet:** the golden fixtures from the Tender Service's output (LLD §14.3), which are run before Tender adopts the library (`docs/lld-delta.md` #50).
 
 ## Integration guide
 
@@ -44,12 +47,39 @@ A failure is never a partial result: you get either the full `VerifyResult` or a
 ### Sealing a record
 
 ```go
-sealer, err := seal.NewRecordSealer(signer, stamper)   // signer: seal.Signer, stamper: seal.Stamper
+sealer, err := seal.NewRecordSealer(signer, stamper)   // signer: seal.Signer (transit.Client), stamper: seal.Stamper (tsa.Client)
 s, err := sealer.Record(ctx, tenant, value)            // value is canonicalised (RFC 8785) before it is hashed
 b, _ := json.Marshal(s)                                // store it; the form is frozen (LLD §4.1, §13.1)
 ```
 
 The `Seal` records the key version and TSA profile it used, so it keeps verifying after the key rotates.
+
+### Wiring (sealing records and PDFs)
+
+```go
+cfg, err := config.FromEnv()                       // or fill the Config structs yourself
+if err != nil { return err }                        // *sealerr.Error, ErrConfig: a startup failure
+for _, w := range cfg.Warnings { log.Warn(w) }      // deprecated variables in use
+
+keys, err := transit.New(cfg.Transit, transit.WithSigningBundle(cfg.Pades.SigningBundle))
+stamp, err := tsa.New(cfg.TSA)
+aug, err := augment.New(cfg.Augment)
+
+records, err := seal.NewRecordSealer(keys, stamp)  // keys: seal.Signer, stamp: seal.Stamper
+pdfs, err := pades.New(keys, keys, aug, cfg.Pades, cfg.PadesOptions...) // signer, chain source, augmenter
+
+sealed, err := pdfs.SealPDF(ctx, tenant, pades.PDFSeal{
+    PDF: pdfBytes, SignerName: approverID, Location: departmentID, Mark: markPNG,
+    Attributes: map[string]string{"role_level": "2"},
+})
+// sealed.PDF is PAdES-B-LT, sealed.KeyVersion goes in your record; on error there is no PDF.
+
+verifier, err := pades.NewVerifier(keys, cfg.Verify)   // keys, or transit.NewArchiveKeySource(fsys) with no network
+_ = sealing.InitMetrics()                              // after gincommon's middleware; returns warnings, never fails
+err = sealing.Probe(ctx, sealing.ProbeTargets{Transit: keys, ProbeTenant: probeTenant, TSA: stamp}) // readiness only
+```
+
+Pass tighter per-call deadlines through the context (for example 600 ms to sign and 1.6 s to timestamp). Every failure is a `*sealerr.Error` with a kind (`ErrSealingUnavailable`, `ErrTimestampUnavailable`, `ErrRevocationUnavailable`, `ErrInvalidInput`, `ErrConfig`) and a `Reason`; `sealerr.IsRetryable` says whether to retry the whole operation.
 
 ### Calling the augmenter
 

@@ -13,7 +13,8 @@ Diagrams below come from `docs/architecture/mermaid/*.mmd` and are embedded byte
 | `augment.Client` (§5.6a) | Implemented |
 | `sealtest`: test CA, TSA, transit over TLS, OCSP/CRL, PDF, augmenter | Implemented |
 | Metrics, spans, `sealing.InitMetrics` (§11) | Implemented. The `platform_sealing_*` metrics stay disabled until governance ratifies them (delta #35) |
-| `transit` and `tsa` adapters, `pdfsign` wrapper, `pades.PDFSealer`, `sealing.Probe`, `config.FromEnv` | **Not yet:** they wait on the Tender Service for golden fixtures (SL-P5, Phase 1) |
+| `transit` and `tsa` adapters and packages, `pdfsign` wrapper, `pades.PDFSealer` (`SealPDF`), `transit.NewArchiveKeySource`, `sealing.Probe`, `config.FromEnv` | Implemented |
+| Golden fixtures from Tender's code, and the byte-compat frozen fixtures (§14.3) | **Not yet:** extraction validation before Tender adopts the library (delta #50) |
 
 ## Package layout (LLD §3)
 
@@ -69,7 +70,7 @@ sequenceDiagram
     A->>A: store Seal in its own transaction
 ```
 
-### PDF seal (§8.2), not yet implemented
+### PDF seal (§8.2)
 
 ```mermaid
 sequenceDiagram

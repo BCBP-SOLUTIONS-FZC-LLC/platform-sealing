@@ -15,7 +15,12 @@ All notable changes. Format: Keep a Changelog; SemVer (see VERSIONING.md).
 - Metrics, spans and `sealing.InitMetrics` (LLD §11); `make metrics-lint` and the generated `docs/observability/metric-registry.md`.
 - `FuzzOpenPDF`, `FuzzParseToken` and `make fuzz-smoke`.
 - Fixtures from stock EU DSS 6.5.1 for classic and object-stream inputs (SL-R-1, closed).
+- `pkg/transit` (OpenBao transit client, chain checks, `CryptoSigner`, `NewArchiveKeySource`) and `pkg/tsa` (RFC 3161 client, §7.3 rules 1 to 4), extracted from the Tender Service (LLD §5.3, §5.6, §6.3, §7).
+- `pades.PDFSealer.SealPDF`: pdfsign wrapper, key-version pin, timestamp re-verification, §7.5.4 acceptance of the augmenter's output (LLD §8.2).
+- `sealing.Probe`, `pkg/config.FromEnv` and `FromLookup` (LLD §5.9, §12).
+- Integration suite against an OpenBao container (`-tags=integration`) and an end-to-end suite with the real augmenter and the Sigstore timestamp authority in `docker-compose.yaml` (`make test-e2e`).
 
 ### Not yet
 
-- `pkg/transit`, `pkg/tsa`, `pades.PDFSealer`, `sealing.Probe`, `config.FromEnv`: they wait on the Tender Service for golden fixtures (SL-P5).
+- Golden fixtures from the Tender Service and the frozen byte-compat fixtures (LLD §14.3): extraction validation before Tender adopts the library (delta #50).
+- Span attributes `key_version` and `outcome` (delta #37) and ratification of the `platform_sealing_*` metrics (delta #35): owner decisions.
