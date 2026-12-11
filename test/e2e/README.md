@@ -6,7 +6,7 @@
 
 In GitHub, run the **E2E** workflow from the Actions tab (`.github/workflows/e2e.yml`, manual trigger): it builds the
 augmenter image from `platform-pades-augmenter` (input `augmenter_ref`, default `main`) and runs this suite; it fails if any
-test is skipped. It needs `PLATFORM_MODULES_TOKEN` to be able to read that repository.
+test is skipped. It needs `GO_PRIVATE_TOKEN` to be able to read that repository.
 
 Locally it needs Docker, and the augmenter image: build it in the augmenter repository
 (`docker build -t platform-pades-augmenter:dev .`) or set `AUGMENTER_IMAGE`.

@@ -132,7 +132,7 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 - `v0.1.0` is in development and **not tagged**; the user has not asked to tag it. Phase 0 is done. Phase 1 (adoption) waits on the Tender Service.
 - Implemented: record seal and verify, anchor, `SealPDF` and `VerifyPDF`, transit, TSA and augment clients, `sealtest`, `config.FromEnv`, `Probe`, metrics and spans through platform-gincommon v2.10.1, byte-compat fixtures, the OpenBao integration suite and the e2e suite (11 tests, all passing against the real augmenter), the production-readiness hardening (delta #56).
 - Not yet: golden fixtures from Tender's own output (delta #50, extraction validation before Tender adopts); an SL-R-1 repeat on real Tender output; Kubernetes-auth against a real cluster; an OpenBao PKI as the real PKI; ratification of the `platform_sealing_*` metrics (governance); the #31 CRL rule.
-- The pipeline, hooks, Makefile and docs follow platform-gincommon's layout. The pipeline has not run on GitHub yet; `PLATFORM_MODULES_TOKEN` may lack read access to the augmenter repository for the E2E workflow.
+- The pipeline, hooks, Makefile and docs follow platform-gincommon's layout. The pipeline has not run on GitHub yet; `GO_PRIVATE_TOKEN` may lack read access to the augmenter repository for the E2E workflow.
 
 ## Key Design Decisions
 
@@ -153,14 +153,14 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | push/PR to `main` (skips Markdown and diagram-only changes) | `validate-test` ∥ `validate-quality`, then `pr-summary` on PRs |
+| `ci.yml` | push/PR to `main` (skips Markdown and diagram-only changes) | `validate-test` ∥ `validate-quality`; then `trivy` (CVE scan of the module graph, SARIF, SBOM) ∥ `smoke` (a consumer module outside this one, `.github/scripts/consumer-smoke.sh`) after `validate-test`; then `pr-summary` on PRs. No image jobs: the library ships none |
 | `validate-test.yml` (reusable) | called by `ci.yml`, `release.yml` | `make mod-verify`, `make test-ci` (race, coverage, the 95% gate), coverage upload, fuzz smoke |
 | `validate-quality.yml` (reusable) | called by `ci.yml`, `release.yml` | toolchain pin, mod verify, HTML-escape guard, gofmt, tidy drift (3 modules), vet, lint + arch-lint, docs-check, metrics-lint, govulncheck |
 | `changelog-check.yml` | PR touching `internal/`, `pkg/`, `go.mod` | `CHANGELOG.md` must change |
 | `release.yml` | `v*` tags or manual | verify tag (on `main`, HEAD) and CHANGELOG section → gates at the tag → GitHub Release. **It does not create the tag** |
 | `e2e.yml` | manual only | builds the augmenter image from its repository, runs `make test-e2e` |
 
-Required secret: `PLATFORM_MODULES_TOKEN` (private modules). Shell logic lives in `.github/scripts/`; actions are pinned to commit SHAs. Dependabot is disabled (`.github/dependabot.yml.disabled`).
+Required secret: `GO_PRIVATE_TOKEN` (private modules). Shell logic lives in `.github/scripts/`; actions are pinned to commit SHAs. Dependabot is disabled (`.github/dependabot.yml.disabled`).
 
 ## Extending the Library
 

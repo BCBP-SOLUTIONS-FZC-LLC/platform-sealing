@@ -15,6 +15,8 @@ const rows = [
   ['Tests, race detector, contract fixtures, fuzz smoke', 'validate-test'],
   ['Coverage ≥ 95% (pkg/, internal/core/)', 'validate-test'],
   ['Code quality, arch-lint, observability standard, vulnerabilities', 'validate-quality'],
+  ['Trivy CVE scan (module graph)', 'trivy'],
+  ['Consumer smoke test (public API from outside the module)', 'smoke'],
 ];
 
 const table = rows
