@@ -128,7 +128,7 @@ func (c *Call) End(err error) {
 		return
 	}
 	if c.s.ops != nil {
-		outcome, reason := "ok", ""
+		outcome, reason := "success", ""
 		if err != nil {
 			outcome, reason = "error", Reason(err)
 		}
@@ -154,7 +154,7 @@ func Dependency(ctx context.Context, dependency, operation string) (context.Cont
 	ctx, end := gincommon.StartSpan(ctx, spanScope, "sealing."+dependency+"."+operation, gincommon.WithSpanKind(gincommon.SpanKindClient))
 	start := time.Now()
 	return ctx, func(err error) {
-		outcome := "ok"
+		outcome := "success"
 		if err != nil {
 			outcome = "error"
 			gincommon.RecordSpanError(ctx, err, Reason(err))

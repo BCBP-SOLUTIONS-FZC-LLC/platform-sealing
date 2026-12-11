@@ -35,7 +35,7 @@ var OperationValues = []string{"record", "pdf", "stamp", "anchor", "verify", "ve
 // central registry and are not repeated here.
 var Entries = []Entry{
 	{Name: Operations, Type: "counter", Status: "proposed", Labels: []string{"operation", "outcome", "reason"},
-		Help: "One per public call of platform-sealing, by operation, outcome (ok, error) and bounded reason."},
+		Help: "One per public call of platform-sealing, by operation, outcome (success, error) and bounded reason."},
 	{Name: Duration, Type: "histogram", Status: "proposed", Labels: []string{"operation"}, Buckets: "request_duration",
 		Help: "Wall time of one public call of platform-sealing."},
 	{Name: ChainCache, Type: "gauge", Status: "proposed",
@@ -61,6 +61,6 @@ func Markdown() string {
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s | %s |\n", e.Name, e.Type, e.Status, labels, buckets, e.Help)
 	}
 	b.WriteString("\nShared metrics emitted by the library, from the central registry: `platform_dependency_request_seconds{dependency=\"openbao\"|\"tsa\"|\"augmenter\", operation, outcome}` and `platform_library_info{library=\"platform-sealing\", library_version}`. `platform_retry_total` is not emitted: its registry definition covers consumed messages and outbox publishes only (delta #35).\n\n")
-	b.WriteString("`operation` is one of `" + strings.Join(OperationValues, "`, `") + "`; `outcome` is `ok` or `error`; `reason` is a `sealerr.Reason*` constant, `unknown` for an error outside the library's taxonomy, or empty for `ok`. No tenant id, key name, tender id or digest is ever a label.\n")
+	b.WriteString("`operation` is one of `" + strings.Join(OperationValues, "`, `") + "`; `outcome` is `success` or `error` (the registry's enum); `reason` is a `sealerr.Reason*` constant, `unknown` for an error outside the library's taxonomy, or empty for `success`. No tenant id, key name, tender id or digest is ever a label.\n")
 	return b.String()
 }

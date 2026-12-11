@@ -19,7 +19,7 @@ import (
 // promConstructors builds real collectors on reg, as gincommon would once the
 // platform_sealing_* names are ratified. The tests need them because gincommon
 // refuses an unratified platform_* name (delta #35).
-func promConstructors(reg *prometheus.Registry) metrics.Constructors {
+func promConstructors(reg prometheus.Registerer) metrics.Constructors {
 	return metrics.Constructors{
 		Counter: func(n, h string, l ...string) (*prometheus.CounterVec, error) {
 			v := prometheus.NewCounterVec(prometheus.CounterOpts{Name: n, Help: h}, l)
@@ -108,10 +108,10 @@ func TestMetrics_Recording(t *testing.T) {
 	ops := func(op, outcome, reason string) float64 {
 		return sample(t, reg, "platform_sealing_operations_total", map[string]string{"operation": op, "outcome": outcome, "reason": reason})
 	}
-	if got := ops("record", "ok", ""); got != 1 {
+	if got := ops("record", "success", ""); got != 1 {
 		t.Errorf("record ok = %v", got)
 	}
-	if got := ops("verify", "ok", ""); got != 1 {
+	if got := ops("verify", "success", ""); got != 1 {
 		t.Errorf("verify ok = %v", got)
 	}
 	if got := ops("verify", "error", sealerr.ReasonSignatureInvalid); got != 1 {
@@ -141,7 +141,7 @@ func TestMetrics_Recording(t *testing.T) {
 	if _, err := c.Extend(ctx, b.pdf); err == nil {
 		t.Fatal("refusal returned no error")
 	}
-	for outcome, want := range map[string]float64{"ok": 1, "error": 1} {
+	for outcome, want := range map[string]float64{"success": 1, "error": 1} {
 		got := sample(t, reg, "platform_dependency_request_seconds", map[string]string{"dependency": "augmenter", "operation": "extend", "outcome": outcome})
 		if got != want {
 			t.Errorf("augmenter %s = %v", outcome, got)
