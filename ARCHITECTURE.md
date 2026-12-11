@@ -4,7 +4,7 @@ This document describes the internal structure, dependency rules and runtime flo
 
 `platform-sealing` is a **private Go library** (`github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing`, `go 1.27.0` directive, `toolchain go1.27.5`, v0.1.0) imported by Platform services that must make a record or a PDF **tamper-evident and provably old**. It owns three things: the **record seal** (an RFC 8785 canonical record, signed with the tenant's OpenBao transit key and timestamped by an RFC 3161 authority), the **PDF seal** (a PAdES-B-T signature made through `pdfsign`, extended to **PAdES-B-LT** by the external EU DSS augmenter), and **offline verification** of both. It is **never deployed**: adopters import `pkg/`, and the only artefact is the Go module version a tag publishes.
 
-The design is `docs/lld/platform-sealing-lld.md` (rev 1.10). Where code and LLD differ, the difference is in `docs/lld-delta.md`; once code lands, code and tests win. Diagrams come from `docs/architecture/mermaid/*.mmd` and are embedded byte for byte; `make docs-check` fails on drift.
+The design is `docs/lld/platform-sealing-lld.md` (rev 1.12). Where code and LLD differ, the difference is in Appendix B of the LLD (`docs/lld/platform-sealing-lld.md`); once code lands, code and tests win. Diagrams come from `docs/architecture/mermaid/*.mmd` and are embedded byte for byte; `make docs-check` fails on drift.
 
 **Does not own:** the key service and the key itself (OpenBao transit: no private key is ever in this process); the per-tenant signing certificate chain and its issuance (Platform PKI, read from OpenBao KV v2); the timestamp authority; the B-LT augmentation (`platform-pades-augmenter`, an EU DSS service: not trusted, every output is re-checked); persistence of the `Seal` (the adopter stores it in its own transaction: no `database/sql`, outbox or broker here); logs, metrics and traces as infrastructure (`platform-gincommon` is the only route); encryption (separate concern, SL-D-2); B-LTA, algorithm agility and a verify command line (out of scope, frozen by the brief); ratifying the `platform_sealing_*` metrics (observability governance).
 
@@ -715,7 +715,7 @@ STRIDE analysis of `platform-sealing` as embedded in an adopting service. Every 
 
 ## Session-specific decisions
 
-Judgment calls made while building v0.1.0, each recorded with its number in [`docs/lld-delta.md`](docs/lld-delta.md):
+Judgment calls made while building v0.1.0, each recorded with its number in [Appendix B of the LLD](docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report):
 
 1. **Go 1.27 as the baseline (delta #49).** `digitorus/pdfsign` v1.0.0 and `pkcs7` require it. The alternative, a vendored fork, was a larger risk than a newer toolchain. Sibling Platform modules on 1.26 must move before they import this library.
 2. **Extraction validation, not backward compatibility (delta #50).** The Tender golden fixtures check the extraction of the code, not production compatibility. They gate Tender's adoption and are still open.
@@ -741,8 +741,8 @@ graph LR
         mmd["docs/architecture/mermaid/<br/>.mmd source diagrams"]
         arch["ARCHITECTURE.md<br/>embeds every .mmd verbatim + prose"]
         readme["README.md<br/>mental model · usage · operations"]
-        lld["docs/lld/<br/>design (rev 1.10) + implementation brief"]
-        delta["docs/lld-delta.md<br/>where code departs from the LLD"]
+        lld["docs/lld/<br/>design (rev 1.12; Appendix B is the delta report)"]
+        delta["LLD Appendix B<br/>where code departs from the LLD"]
         obsdocs["docs/observability/<br/>metric-registry.md (generated)"]
         matrix["docs/test-matrix.md<br/>invariants against tests"]
         policy["VERSIONING.md · CHANGELOG.md · SECURITY.md · CONTRIBUTING.md"]
@@ -774,9 +774,8 @@ graph LR
 | Document | Description |
 |---|---|
 | [README.md](README.md) | Mental model, usage, local development, operations |
-| [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) | Low-level design (rev 1.10): requirements, formats, invariants, flows, open questions |
-| [`docs/lld/platform-sealing-implementation-prompt_1.md`](docs/lld/platform-sealing-implementation-prompt_1.md) | The implementation brief and its standing rules |
-| [`docs/lld-delta.md`](docs/lld-delta.md) | Where the code departs from the LLD (code and tests win) |
+| [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) | Low-level design (rev 1.12): requirements, formats, invariants, flows, open questions |
+| [Appendix B of the LLD](docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report) | Where the code departs from the LLD (code and tests win) |
 | [`docs/test-matrix.md`](docs/test-matrix.md) | Each invariant and canonical test against the test that pins it |
 | [`docs/observability/metric-registry.md`](docs/observability/metric-registry.md) | Generated metric inventory |
 | [`docs/spikes/`](docs/spikes) | Spike findings, including SL-R-1 (observed EU DSS output) |

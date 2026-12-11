@@ -34,5 +34,5 @@ For a **toolchain** patch bump: change `toolchain go1.27.N` in `go.mod`, `test/g
 ## 4. Record it
 
 - `CHANGELOG.md`: `### Security` for a vulnerability fix (name the CVE or GO id, the module and versions), otherwise `### Changed`.
-- If a pin or the pseudo-version policy changed, note it in `docs/lld-delta.md` (LLD §3.1 pins).
+- If a pin or the pseudo-version policy changed, add an entry to LLD Appendix B (LLD §3.1 pins).
 - Commit `fix(security): bump <module> to <version>` (or `chore(deps): ...`) with the attribution line, using explicit `git add` paths: `go.mod`, `go.sum`, the same in `test/` and `tools/`, `CHANGELOG.md`. Push or open a pull request only when the user asks.

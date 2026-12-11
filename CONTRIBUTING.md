@@ -4,7 +4,7 @@ This is an internal shared library for BCBP Solutions platform services. This gu
 
 ## Prerequisites
 
-- Go 1.27 (the toolchain is pinned in `go.mod`, `test/go.mod` and `tools/go.mod`; `make toolchain-check` verifies it). `digitorus/pdfsign` forces 1.27 (`docs/lld-delta.md` #49).
+- Go 1.27 (the toolchain is pinned in `go.mod`, `test/go.mod` and `tools/go.mod`; `make toolchain-check` verifies it). `digitorus/pdfsign` forces 1.27 (LLD Appendix B #49).
 - Docker, for the integration suite, the SL-R-1 harness and the end-to-end suite.
 - Python 3, for two small scripts (`scripts/docs-check.sh`, `scripts/merge_coverage.py`).
 - Read access to the private `platform-gincommon` module (`GOPRIVATE=github.com/BCBP-SOLUTIONS-FZC-LLC/*`).
@@ -40,7 +40,7 @@ internal/
 test/                ← Separate module: unit/, contract/, integration/, e2e/
 tools/               ← Separate module: pinned dev tools
 scripts/             ← Gate scripts (docs-check, metrics-lint, import checks, coverage merge)
-docs/                ← lld/, lld-delta.md, test-matrix.md, observability/, spikes/, architecture/mermaid/
+docs/                ← lld/ (design; Appendix B is the delta report), test-matrix.md, observability/, spikes/, architecture/mermaid/
 ```
 
 **Dependency rule:** `core ← adapter ← pkg`. Inner layers never import outer layers. `.go-arch-lint.yml` is the source of truth for who may import whom, and `ARCHITECTURE.md` has the graph. Only `internal/adapter/{transit,tsa,augment}` open network connections.
@@ -73,7 +73,7 @@ Sealed formats are frozen from `v0.1.0`: canonical bytes, the `Seal` JSON, the P
 
 ## The LLD wins until code lands; then code and tests win (LLD Scope note)
 
-`docs/lld/platform-sealing-lld.md` is the source of truth. If it is wrong, ambiguous or contradictory, stop and raise it: do not pick an interpretation silently. Once code and tests exist for a point, they win, and the gap goes into `docs/lld-delta.md` so the LLD can be updated.
+`docs/lld/platform-sealing-lld.md` is the source of truth. If it is wrong, ambiguous or contradictory, stop and raise it: do not pick an interpretation silently. Once code and tests exist for a point, they win, and the gap goes into Appendix B of the LLD (the numbered delta report) so the design can be updated.
 
 ## Dependency pinning policy (SL-OQ-10)
 
@@ -127,7 +127,7 @@ make lint arch-lint
 - [ ] No secret, signature, token, OpenBao token, PDF byte or `Attributes` value in a log, an error or a fixture
 - [ ] No new module outside LLD §3.1
 - [ ] `CHANGELOG.md` `[Unreleased]` section updated (CI requires it for `internal/`, `pkg/` and `go.mod`)
-- [ ] `docs/lld-delta.md` updated if the code departs from the LLD; `ARCHITECTURE.md` and `docs/architecture/mermaid/` updated if a flow changed
+- [ ] LLD Appendix B (`docs/lld/platform-sealing-lld.md`) has a new entry if the code departs from the LLD; `ARCHITECTURE.md` and `docs/architecture/mermaid/` updated if a flow changed
 - [ ] If a public API in `pkg/` changed: README and `VERSIONING.md` impact assessed
 
 Do not push or open a pull request without being asked, and never tag a release from a contributor's tooling.
@@ -150,7 +150,7 @@ Never log or commit secrets, signatures, tokens or PDF bytes of real documents; 
 See **[VERSIONING.md § Maintainer release process](./VERSIONING.md#maintainer-release-process-lld-132)** for the full rules. A maintainer tags; tags are never created by automation or by a contributor's tooling. Short version:
 
 1. All gates pass: `make tidy mod-verify toolchain-check fmt-check vet lint arch-lint docs-check metrics-lint test-ci vuln-check fuzz-smoke`, and the manual **E2E** workflow passes on the same commit.
-2. Move `[Unreleased]` items to a new `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md`, and fold `docs/lld-delta.md` into the LLD.
+2. Move `[Unreleased]` items to a new `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md`, and fold the entries of LLD Appendix B into the body of the LLD.
 3. A maintainer creates and pushes an annotated tag on `main`: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 4. `release.yml` verifies that the tag points at HEAD and is reachable from `origin/main` and that the CHANGELOG has a section, runs the CI gates at the tag, and creates the GitHub Release from the CHANGELOG notes.
 5. Tell the adopting teams what changed; a new `Seal.Version` or a Go baseline change needs upgrade notes.

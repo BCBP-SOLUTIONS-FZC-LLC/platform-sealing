@@ -54,7 +54,7 @@ Provide a clear description of the changes and the LLD section they implement (Â
 
 ### Documentation
 - [ ] `CHANGELOG.md` updated under Unreleased
-- [ ] `docs/lld-delta.md` updated if the code departs from the LLD
+- [ ] LLD Appendix B (`docs/lld/platform-sealing-lld.md`) has a new entry if the code departs from the LLD
 - [ ] README / ARCHITECTURE updated (if needed)
 
 ---

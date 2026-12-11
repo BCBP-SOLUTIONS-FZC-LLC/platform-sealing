@@ -7,5 +7,5 @@ Given a reason name (e.g. "key_disabled"):
 3. **Registry:** add the value to the `reason` label of `platform_sealing_operations_total` in `internal/obsregistry/registry.go`, then run `make metrics-doc` and `make metrics-lint`.
 4. **Use it** where the failure happens (adapter), wrapped in the right kind (`ErrSealingUnavailable`, `ErrTimestampUnavailable`, `ErrRevocationUnavailable`, `ErrInvalidInput`, `ErrVerification`). No secret, response body or user data in the message.
 5. **Tests** in `test/unit/` (in the same commit): the failure path returns the kind and the reason, no partial output, and `sealerr_test.go` covers the new constant. `TestMetricsStandard_ScrapeValidates` must still pass.
-6. **Docs:** `ARCHITECTURE.md` (error handling table), `README.md` (handling errors), `docs/lld-delta.md` if it is not in the LLD, and `CHANGELOG.md` (a new reason is a MINOR change).
+6. **Docs:** `ARCHITECTURE.md` (error handling table), `README.md` (handling errors), LLD Appendix B (`docs/lld/platform-sealing-lld.md`) if it is not in the LLD, and `CHANGELOG.md` (a new reason is a MINOR change).
 7. Run `make fmt-check vet lint test-unit metrics-lint docs-check`.

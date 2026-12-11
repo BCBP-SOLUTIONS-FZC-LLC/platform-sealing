@@ -34,7 +34,7 @@ fi
   echo ""
   echo "---"
   echo "**Go module:** \`go get github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing@${RELEASE_TAG}\`"
-  echo "**Library only:** no image and no binary; the sealed formats are frozen per release (see \`docs/lld-delta.md\` for what departs from the LLD)."
+  echo "**Library only:** no image and no binary; the sealed formats are frozen per release (see Appendix B of \`docs/lld/platform-sealing-lld.md\` for what departs from the LLD)."
 } > release-notes.md.tmp
 mv release-notes.md.tmp release-notes.md
 cat release-notes.md

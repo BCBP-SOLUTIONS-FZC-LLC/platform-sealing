@@ -1,6 +1,6 @@
 ---
 name: format-compat-reviewer
-description: Reviews a platform-sealing diff for compatibility impact: the frozen sealed formats (canonical bytes, Seal/Anchor JSON, PAdES profile, mark geometry, Contact canonicalisation), golden fixtures, the public pkg/ API, env vars, sealerr kinds/reasons, metric names and labels. Classifies breaking vs additive, checks the SemVer bump, CHANGELOG and docs/lld-delta.md, and lists what adopters must do.
+description: Reviews a platform-sealing diff for compatibility impact: the frozen sealed formats (canonical bytes, Seal/Anchor JSON, PAdES profile, mark geometry, Contact canonicalisation), golden fixtures, the public pkg/ API, env vars, sealerr kinds/reasons, metric names and labels. Classifies breaking vs additive, checks the SemVer bump, CHANGELOG and LLD Appendix B, and lists what adopters must do.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -24,7 +24,7 @@ For every change, decide: **breaking**, **additive**, or **internal**.
 ## Check the paperwork
 
 - `CHANGELOG.md` `[Unreleased]` has an entry in the right section (Added, Changed, Fixed, Security).
-- `docs/lld-delta.md` records any place the code now departs from the LLD.
+- LLD Appendix B (`docs/lld/platform-sealing-lld.md`) has an entry for any place the code now departs from the LLD.
 - `VERSIONING.md` still matches: the bump (v0 minor vs patch) fits what you classified.
 - `README.md`, `ARCHITECTURE.md` and `docs/test-matrix.md` agree with the change.
 

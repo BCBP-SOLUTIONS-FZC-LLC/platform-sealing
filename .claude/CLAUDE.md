@@ -8,11 +8,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 It is **never deployed**: adopters import `pkg/`, and the only artefact is the Go module version a tag publishes. Consumers must set `GOPRIVATE=github.com/BCBP-SOLUTIONS-FZC-LLC/*`.
 
-The design is [`docs/lld/platform-sealing-lld.md`](../docs/lld/platform-sealing-lld.md) (rev 1.10) and the brief is `docs/lld/platform-sealing-implementation-prompt_1.md`. See [`ARCHITECTURE.md`](../ARCHITECTURE.md) for diagrams and invariant tables.
+The design is [`docs/lld/platform-sealing-lld.md`](../docs/lld/platform-sealing-lld.md) (rev 1.12; Appendix B is the delta report). The standing rules from the original implementation brief are kept below. See [`ARCHITECTURE.md`](../ARCHITECTURE.md) for diagrams and invariant tables.
 
-## Standing Rules (from the implementation brief)
+## Standing Rules (from the original implementation brief)
 
-- **The LLD wins over your judgment.** If it is wrong, ambiguous or contradictory, stop and raise it. **Once code and tests exist for a point, they win**, and the gap goes into `docs/lld-delta.md`.
+- **The LLD wins over your judgment.** If it is wrong, ambiguous or contradictory, stop and raise it. **Once code and tests exist for a point, they win**, and the gap goes into Appendix B of the LLD (the delta report, numbered entries).
 - **Stay in scope:** no augmenter, no production DSS writer, no B-LTA, no algorithm agility (ECDSA P-256 with SHA-256 only), no `cmd/sealverify`.
 - **Sealed formats are frozen** from v0.1.0: canonical bytes, `Seal`/`Anchor` JSON, the PAdES profile, the mark geometry (360, 36, 200×70) and the `Contact` canonicalisation. A change that alters sealed bytes for the same input needs a new `Seal.Version` and an LLD change. `test/contract` pins them.
 - **Imports:** logs, metrics and traces go **only** through `platform-gincommon`. No `prometheus`, `otel`, `log` or `slog` in library code. No `database/sql`, outbox or broker. No OpenBao or Vault SDK. **Only `internal/adapter/{transit,tsa,augment}` open network connections.** Enforced by `go-arch-lint`, golangci `depguard` and `scripts/check-network-imports.sh`.

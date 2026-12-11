@@ -48,7 +48,7 @@ A seal made today must verify in a later release: a verifier release that refuse
 
 ## Dependency pinning policy (SL-OQ-10)
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md#dependency-pinning-policy-sl-oq-10). The Go baseline (`go 1.27.0`) is forced by `digitorus/pdfsign` and `pkcs7` (`docs/lld-delta.md` #49): moving it is a Platform decision and a CHANGELOG entry, never a silent bump.
+See [CONTRIBUTING.md](./CONTRIBUTING.md#dependency-pinning-policy-sl-oq-10). The Go baseline (`go 1.27.0`) is forced by `digitorus/pdfsign` and `pkcs7` (LLD Appendix B #49): moving it is a Platform decision and a CHANGELOG entry, never a silent bump.
 
 ## Supported releases
 
@@ -82,7 +82,7 @@ The release workflow (`.github/workflows/release.yml`) automates validation and 
 
 1. **Merge** all changes for the release to `main`.
 
-2. **Update CHANGELOG.md:** move `[Unreleased]` entries into a new `## [X.Y.Z] - YYYY-MM-DD` section, and fold `docs/lld-delta.md` into the LLD.
+2. **Update CHANGELOG.md:** move `[Unreleased]` entries into a new `## [X.Y.Z] - YYYY-MM-DD` section, and fold the entries of LLD Appendix B into the body of the LLD (or tell the user what is left).
    The release workflow reads this section to populate the GitHub Release body; it fails with a clear error if the section is missing.
 
 3. **Run all gates locally** to confirm everything is green before tagging:
@@ -131,6 +131,6 @@ Consumer services must use the same or newer Go toolchain as stated in this modu
 | [CHANGELOG.md](./CHANGELOG.md) | User-facing history per version |
 | [README.md](./README.md#releases) | Summary and quick links |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Development guide and PR checklist |
-| [docs/lld-delta.md](./docs/lld-delta.md) | Where the code departs from the LLD |
+| [LLD Appendix B](./docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report) | Where the code departs from the LLD |
 | [.github/workflows/release.yml](./.github/workflows/release.yml) | Automated release pipeline |
 | [go.mod](./go.mod) | Module path and minimum Go version |

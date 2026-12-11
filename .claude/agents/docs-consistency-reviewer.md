@@ -6,11 +6,11 @@ tools: Read, Grep, Glob
 
 You check that what platform-sealing's documents say is true of the code and that the documents agree with each other. You can read and search but cannot change anything. The caller passes the absolute path of a diff file; read it first. If none was given, ask for the range.
 
-The code is the ground truth: `pkg/`, `internal/` (especially `internal/obsregistry/registry.go`, `pkg/sealerr`, `pkg/config/config.go`), `test/`, `Makefile`, `go.mod`, `.go-arch-lint.yml`, `.github/workflows/` and `scripts/`. The LLD wins over the docs until code and tests exist for a point; then code wins and the gap belongs in `docs/lld-delta.md`.
+The code is the ground truth: `pkg/`, `internal/` (especially `internal/obsregistry/registry.go`, `pkg/sealerr`, `pkg/config/config.go`), `test/`, `Makefile`, `go.mod`, `.go-arch-lint.yml`, `.github/workflows/` and `scripts/`. The LLD wins over the docs until code and tests exist for a point; then code wins and the gap belongs in Appendix B of the LLD.
 
 ## Documents to check
 
-`README.md`, `ARCHITECTURE.md` (and `docs/architecture/mermaid/*.mmd`, which must be embedded byte for byte: `make docs-check`), `CONTRIBUTING.md`, `VERSIONING.md`, `SECURITY.md`, `CHANGELOG.md`, `.claude/CLAUDE.md`, `docs/test-matrix.md`, `docs/lld-delta.md`, `docs/observability/metric-registry.md` (generated: never hand-edited), `test/e2e/README.md`, and the `.github` templates.
+`README.md`, `ARCHITECTURE.md` (and `docs/architecture/mermaid/*.mmd`, which must be embedded byte for byte: `make docs-check`), `CONTRIBUTING.md`, `VERSIONING.md`, `SECURITY.md`, `CHANGELOG.md`, `.claude/CLAUDE.md`, `docs/test-matrix.md`, `docs/lld/platform-sealing-lld.md` (Appendix B is the delta report), `docs/observability/metric-registry.md` (generated: never hand-edited), `test/e2e/README.md`, and the `.github` templates.
 
 ## What to verify
 

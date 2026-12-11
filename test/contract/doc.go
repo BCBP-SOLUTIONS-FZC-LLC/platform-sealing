@@ -3,5 +3,5 @@
 // forms, and the signed revision of the sealed Tender sample PDFs with the
 // pdfsign-decided bytes masked), plus the EU DSS fixtures of SL-R-1. The golden
 // fixtures from the Tender Service's own output are a separate, later activity
-// (docs/lld-delta.md #50).
+// (LLD Appendix B #50).
 package contract

@@ -35,7 +35,7 @@ updates:
 # Re-enable:  git mv .github/dependabot.yml.disabled .github/dependabot.yml
 #
 # A bump of a module in LLD §3.1 is fine; a new module needs approval, and the
-# Go baseline (go 1.27, forced by pdfsign) is a Platform decision (docs/lld-delta.md #49).
+# Go baseline (go 1.27, forced by pdfsign) is a Platform decision (LLD Appendix B #49).
 #
 # Note: this does not turn off Dependabot *alerts* or *security updates* —
 # those are repository settings (Settings → Code security).

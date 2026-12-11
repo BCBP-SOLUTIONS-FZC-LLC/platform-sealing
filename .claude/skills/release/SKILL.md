@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare a platform-sealing release: pick the version from [Unreleased], move the CHANGELOG entries into a [X.Y.Z] section, fold docs/lld-delta.md, run the gates, and hand the tag to a maintainer. Use when asked to release / prepare vX.Y.Z. Claude never pushes or tags unless the user explicitly asks.
+description: Prepare a platform-sealing release: pick the version from [Unreleased], move the CHANGELOG entries into a [X.Y.Z] section, fold LLD Appendix B, run the gates, and hand the tag to a maintainer. Use when asked to release / prepare vX.Y.Z. Claude never pushes or tags unless the user explicitly asks.
 disable-model-invocation: true
 argument-hint: [vX.Y.Z | vX.Y.Z-rc.N] (optional; v0.1.0 is the first release)
 ---
@@ -33,7 +33,7 @@ Branch `chore/release-vX.Y.Z` from `main`. In `CHANGELOG.md`:
 - Keep `### Not yet` under the new `[Unreleased]` if those items still stand.
 - Update the link references at the bottom: add `[X.Y.Z]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/releases/tag/vX.Y.Z` and point `[Unreleased]` at `compare/vX.Y.Z...HEAD`.
 
-Also: fold `docs/lld-delta.md` into the LLD (LLD §13.2) or note to the user what is left; update `VERSIONING.md` (supported releases table, compatibility matrix) and the *Current Status* section of `.claude/CLAUDE.md`; update the README version table.
+Also: fold the entries of LLD Appendix B into the LLD body (LLD §13.2) or note to the user what is left; update `VERSIONING.md` (supported releases table, compatibility matrix) and the *Current Status* section of `.claude/CLAUDE.md`; update the README version table.
 
 Check locally:
 

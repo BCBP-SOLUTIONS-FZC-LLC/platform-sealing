@@ -4,7 +4,7 @@ The platform's shared **sealing library**: the system of record for how a Go ser
 
 **Repository:** `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing`
 **Module:** `go 1.27.0` directive · `toolchain go1.27.5` · private module · **never deployed**: adopters import `pkg/`, and the only artefact is the Go module version a tag publishes
-**Design:** [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) (rev 1.10); where the code differs, [`docs/lld-delta.md`](docs/lld-delta.md) says how, and once code lands, code and tests win. Layering is `core ← adapter ← pkg`; only three adapters open network connections. Logs, metrics and traces go through `platform-gincommon` only.
+**Design:** [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) (rev 1.10); where the code differs, [Appendix B of the LLD](docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report) says how, and once code lands, code and tests win. Layering is `core ← adapter ← pkg`; only three adapters open network connections. Logs, metrics and traces go through `platform-gincommon` only.
 
 > **Status:** `v0.1.0` in development, **not tagged**. [ARCHITECTURE.md](ARCHITECTURE.md) has the status table of what exists. Not yet: the golden fixtures from the Tender Service's output (LLD §14.3), which are run before Tender adopts the library (delta #50).
 
@@ -113,8 +113,7 @@ platform-sealing/
 │   │   └── metrics/                      # platform_sealing_* collectors, spans (through platform-gincommon)
 │   └── obsregistry/                      # Library-local metric entries
 ├── docs/
-│   ├── lld/                              # Design (rev 1.10) and implementation brief
-│   ├── lld-delta.md                      # Where the code departs from the LLD
+│   ├── lld/                              # The design (rev 1.12); Appendix B is the delta report
 │   ├── test-matrix.md                    # Invariants against the tests that pin them
 │   ├── observability/                    # metric-registry.md (generated)
 │   ├── spikes/                           # SL-R-1 (EU DSS output), SL-OQ-17 (pdfsign timestamp)
@@ -516,8 +515,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the rules (small one-concer
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Layer model, flow diagrams, invariants, failure domains, threat model |
 | [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) | Low-level design (rev 1.10) |
-| [`docs/lld/platform-sealing-implementation-prompt_1.md`](docs/lld/platform-sealing-implementation-prompt_1.md) | The implementation brief and its standing rules |
-| [`docs/lld-delta.md`](docs/lld-delta.md) | Where the code departs from the LLD |
+| [Appendix B of the LLD](docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report) | Where the code departs from the LLD |
 | [`docs/test-matrix.md`](docs/test-matrix.md) | Invariants against the tests that pin them |
 | [`docs/observability/metric-registry.md`](docs/observability/metric-registry.md) | Generated metric inventory (`make metrics-doc`) |
 | [`docs/spikes/`](docs/spikes) | SL-R-1 and SL-OQ-17 findings |
