@@ -75,6 +75,9 @@ func FromLookup(lookup func(string) (string, bool)) (*Settings, error) {
 	s.Augment = augment.Config{
 		URL: r.str("AUGMENTER_URL"), MeshMTLS: r.boolean("AUGMENTER_MESH_MTLS"),
 		Timeout: r.duration("AUGMENTER_TIMEOUT"), Retries: r.integer("AUGMENTER_RETRIES"),
+		// The augmenter's own limit (its AUGMENTER_MAX_PDF_BYTES): SealPDF refuses a larger
+		// PDF before signing or timestamping it.
+		MaxBytes: int64(r.integer("AUGMENTER_MAX_PDF_BYTES")),
 	}
 	if s.Augment.URL == "" {
 		r.fail("AUGMENTER_URL", "is required")
@@ -120,6 +123,9 @@ func FromLookup(lookup func(string) (string, bool)) (*Settings, error) {
 	}
 	if n := r.integer("SEALING_MAX_PDF_BYTES"); n != 0 {
 		s.PadesOptions = append(s.PadesOptions, pades.WithMaxPDFSize(n))
+	}
+	if n := r.integer("SEALING_MAX_CONCURRENT_SEALS"); n != 0 {
+		s.PadesOptions = append(s.PadesOptions, pades.WithMaxConcurrentSeals(n))
 	}
 	if n := r.integer("SEALING_MAX_MARK_BYTES"); n != 0 {
 		s.PadesOptions = append(s.PadesOptions, pades.WithMaxMarkSize(n))

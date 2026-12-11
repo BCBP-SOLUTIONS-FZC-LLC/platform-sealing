@@ -118,6 +118,11 @@ func loopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// MaxRequestBytes is the largest PDF the client sends (Config.MaxBytes): the
+// augmenter's own limit. SealPDF reads it to refuse an input that cannot be
+// extended before it is signed and timestamped.
+func (c *Client) MaxRequestBytes() int64 { return c.c.MaxBytes }
+
 // Extend posts the B-T PDF to the augmenter and returns its output, which the
 // caller must check (LLD §7.5.4) before using. Errors are *sealerr.Error.
 func (c *Client) Extend(ctx context.Context, pdf []byte) ([]byte, error) {

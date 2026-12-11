@@ -192,13 +192,14 @@ func TestConfig_FromEnv(t *testing.T) {
 		"SEALING_TRUST_BUNDLE_ROOTS_FILE": pemFile(t, "sr.pem", e.ca.Root), "SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE": pemFile(t, "si.pem", e.ca.SealingIntermediate),
 		"AUGMENTER_URL": e.aug.URL, "AUGMENTER_TIMEOUT": "2s", "AUGMENTER_RETRIES": "0",
 		"SEALING_SEAL_TIMEOUT": "9s", "SEALING_MAX_PDF_BYTES": "1048576", "SEALING_MAX_MARK_BYTES": "4096", "SEALING_FIELD_LIMIT_BYTES": "64",
+		"SEALING_MAX_CONCURRENT_SEALS": "3", "AUGMENTER_MAX_PDF_BYTES": "2097152",
 	}
 	s, err := config.FromLookup(base.lookup)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if s.Transit.Timeout != 700*time.Millisecond || s.Transit.Retries != 2 || s.Transit.AuthRole != "sealing" || s.TSA.Timeout != 1500*time.Millisecond ||
-		s.TSA.MaxClockSkew != 2*time.Minute || s.Pades.SealTimeout != 9*time.Second || s.Augment.Retries != 0 || len(s.PadesOptions) != 3 ||
+		s.TSA.MaxClockSkew != 2*time.Minute || s.Pades.SealTimeout != 9*time.Second || s.Augment.Retries != 0 || s.Augment.MaxBytes != 2097152 || len(s.PadesOptions) != 4 ||
 		len(s.Warnings) != 0 || len(s.Verify.TSA[seal.TSAPlatform].PolicyOIDs) != 3 || s.Verify.TSA[seal.TSAPlatform].PolicyOIDs[0] != e.tsa.Policy ||
 		s.Verify.SigningBundle == nil || s.TSATrust[seal.TSAPlatform].Bundle == nil {
 		t.Fatalf("%+v", s)

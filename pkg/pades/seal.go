@@ -104,6 +104,7 @@ type PDFSealer struct {
 	policy []int
 	sign   *pdf.Trust
 	opts   options
+	slots  chan struct{} // nil: no concurrency limit
 }
 
 // New validates cfg and returns a PDFSealer (LLD §6.2 step 4). Every failure is
@@ -156,6 +157,9 @@ func New(s seal.Signer, c seal.ChainSource, a Augmenter, cfg Config, opts ...Opt
 		return bad("%v", err)
 	}
 	p := &PDFSealer{signer: s, chains: c, aug: a, cfg: cfg, tsa: tt, policy: oid, opts: newOptions(opts)}
+	if p.opts.maxSeals > 0 {
+		p.slots = make(chan struct{}, p.opts.maxSeals)
+	}
 	switch {
 	case cfg.SigningBundle != nil && cfg.SigningBundle.Roots == nil:
 		return bad("the signing bundle has no roots")
@@ -219,6 +223,14 @@ func (p *PDFSealer) sealPDF(ctx context.Context, tenant uuid.UUID, in PDFSeal) (
 	contact, reason, err := p.checkInput(in)
 	if err != nil {
 		return PDFSealed{}, err
+	}
+	if p.slots != nil {
+		select {
+		case p.slots <- struct{}{}:
+			defer func() { <-p.slots }()
+		case <-ctx.Done():
+			return PDFSealed{}, p.classify(ctx, errors.New("pades: no free sealing slot"), sealerr.ErrSealingUnavailable, sealerr.ReasonTimeout)
+		}
 	}
 	doc, err := pdf.Open(in.PDF)
 	if err != nil {
@@ -291,6 +303,12 @@ func (p *PDFSealer) sealPDF(ctx context.Context, tenant uuid.UUID, in PDFSeal) (
 	return PDFSealed{PDF: ltpdf, KeyVersion: version, SealedAt: sealedAt, TSAProfile: seal.TSAPlatform, Level: LevelBLT}, nil
 }
 
+// signedHeadroom is what signing adds to a PDF besides the mark: the signature
+// dictionary, the CMS with its certificates and the timestamp token, the field
+// and the cross-reference section. The signed revision of a plain PDF is about
+// 25 KiB.
+const signedHeadroom = 128 << 10
+
 // checkInput applies the limits of §8.2 step 5 and returns the Contact text and
 // the Reason to write.
 func (p *PDFSealer) checkInput(in PDFSeal) (contact, reason string, err error) {
@@ -299,6 +317,12 @@ func (p *PDFSealer) checkInput(in PDFSeal) (contact, reason string, err error) {
 		return "", "", invalidInput(errors.New("pades: empty PDF"))
 	case len(in.PDF) > p.opts.maxPDF:
 		return "", "", invalidInput(fmt.Errorf("pades: PDF is %d bytes, over the %d limit", len(in.PDF), p.opts.maxPDF))
+	}
+	if lim, ok := p.aug.(interface{ MaxRequestBytes() int64 }); ok {
+		// The B-T PDF is the input plus the signature, the timestamp and the mark.
+		if need := int64(len(in.PDF)) + int64(len(in.Mark)) + signedHeadroom; need > lim.MaxRequestBytes() {
+			return "", "", invalidInput(fmt.Errorf("pades: the PDF would be about %d bytes signed, over the augmenter's %d limit", need, lim.MaxRequestBytes()))
+		}
 	}
 	if len(in.Mark) > 0 {
 		if err := pdf.CheckMark(in.Mark, p.opts.maxMark); err != nil {
@@ -367,6 +391,9 @@ func (p *PDFSealer) checkChain(chain []*x509.Certificate, pub crypto.PublicKey, 
 	}
 	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
 		return fail(sealerr.ReasonCertExpired, errors.New("pades: the sealing certificate is outside its validity"))
+	}
+	if err := verify.CheckSealingLeaf(leaf); err != nil {
+		return fail(sealerr.ReasonCertUntrusted, err)
 	}
 	if p.sign != nil {
 		if err := pdf.CheckSignerChain(leaf, *p.sign, chain[1:], now); err != nil {

@@ -14,6 +14,7 @@ const (
 	defaultMaxMark    = 512 << 10 // WithMaxMarkSize
 	defaultFieldLimit = 256       // WithFieldLimit
 	defaultMaxDSS     = 1 << 20   // WithMaxDSSSize
+	defaultMaxSeals   = 8         // WithMaxConcurrentSeals, the augmenter's own default
 )
 
 type systemClock struct{}
@@ -28,10 +29,11 @@ type options struct {
 	maxMark    int
 	fieldLimit int
 	maxDSS     int
+	maxSeals   int // concurrent SealPDF calls; 0 or less means no limit
 }
 
 func newOptions(opts []Option) options {
-	o := options{clock: systemClock{}, maxPDF: defaultMaxPDF, maxMark: defaultMaxMark, fieldLimit: defaultFieldLimit, maxDSS: defaultMaxDSS}
+	o := options{clock: systemClock{}, maxPDF: defaultMaxPDF, maxMark: defaultMaxMark, fieldLimit: defaultFieldLimit, maxDSS: defaultMaxDSS, maxSeals: defaultMaxSeals}
 	for _, f := range opts {
 		f(&o)
 	}
@@ -96,4 +98,13 @@ func WithMaxDSSSize(n int) Option {
 			o.maxDSS = n
 		}
 	}
+}
+
+// WithMaxConcurrentSeals bounds how many SealPDF calls run at once (default 8,
+// the augmenter's own default): each holds several copies of the PDF in memory,
+// up to 64 MiB each. A call over the limit waits for a slot until its SealTimeout
+// or context ends, then fails with reason timeout or canceled. A value below 1
+// removes the limit; the caller then owns the memory bound.
+func WithMaxConcurrentSeals(n int) Option {
+	return func(o *options) { o.maxSeals = n }
 }
