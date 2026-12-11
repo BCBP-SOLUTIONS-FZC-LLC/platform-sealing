@@ -36,3 +36,7 @@ Audit of LLD §9 (SL-INV-1 to 13) and §14.5 against the tests in `test/`. "Gate
 | `TestPDF_AugmenterOutageWritesNothing`, `TestPDF_AugmenterAlteredSignedRevisionRejected`, `TestPDF_AugmenterExtraObjectRejected`, `TestPDF_AugmenterMissingEvidenceRejected` | Covered (`test/unit/seal_pdf_augment_test.go`). The client mapping is `TestAugment_Client_FakeAugmenter`; the same faults are refused by `VerifyPDF` in `TestPades_VerifyPDF_Refusals` |
 
 Two canonical names differ from the LLD list by being split or merged: `TestVerify_ImprintIsSHA256OfSignature` is an extra, and `TestVerifyPDF_BTRefusedUnlessAccepted` is the former `TestPades_VerifyPDF_AcceptBT`, renamed.
+
+## End-to-end
+
+`make test-e2e` (`test/e2e`, delta #52) runs `TestE2E_SealPDFThroughRealAugmenter`, `TestE2E_RecordSealAndVerify`, `TestE2E_Rotation`, `TestE2E_CertificateStates`, `TestE2E_Probe`, `TestE2E_Outages` and `TestE2E_OfflineVerification` against real OpenBao and the real augmenter. Not part of `test-ci`.

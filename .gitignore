@@ -33,3 +33,6 @@ go.work.sum
 # .idea/
 # .vscode/
 .coverage/
+
+# end-to-end stack scratch (test/e2e)
+test/e2e/.run/

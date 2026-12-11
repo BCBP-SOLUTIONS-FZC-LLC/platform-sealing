@@ -30,8 +30,8 @@ TOOL           := $(GO) tool -modfile=$(CURDIR)/tools/go.mod
 LINT           := $(TOOL) golangci-lint
 
 # Build tags declared under test/ (vet and lint run a second pass with them).
-# "augmenter" gates tests that need the real EU DSS augmenter (Phase 5).
-ALL_TEST_TAGS := integration,augmenter
+# "e2e" gates the docker compose suite with the real augmenter (test/e2e).
+ALL_TEST_TAGS := integration,e2e
 
 # Pinned so a new advisory cannot break CI mid-run.
 GOVULNCHECK_VERSION ?= v1.8.0
@@ -129,8 +129,8 @@ metrics-doc:
 #   unit         no Docker, no network
 #   integration  OpenBao dev container (-tags=integration)
 #   contract     golden byte-compat fixtures (LLD §14.3)
-#   augmenter    tests needing the real EU DSS augmenter (-tags=augmenter),
-#                skipped in default CI until Platform's augmenter exists
+#   e2e          docker compose stack with OpenBao and the real augmenter
+#                (-tags=e2e, test/e2e); not part of test-ci, needs the image
 .coverage:
 	@mkdir -p .coverage
 
@@ -158,15 +158,17 @@ test-ci: | .coverage
 	@echo "==> coverage.out merged from all suites (max-count strategy)"
 	bash .github/scripts/coverage-gate.sh coverage.out
 
-.PHONY: test-unit test-integration test-contract test-augmenter
+.PHONY: test-unit test-integration test-contract test-e2e
 test-unit:
 	$(TEST_MOD) $(GO) test $(TEST_UNIT_PKGS) -count=1 -timeout 300s
 test-integration:
 	$(TEST_MOD) $(GO) test $(TEST_INT_PKGS) -tags=integration -count=1 -timeout 1200s
 test-contract:
 	$(TEST_MOD) $(GO) test $(TEST_CON_PKGS) -count=1 -timeout 300s
-test-augmenter:
-	$(TEST_MOD) $(GO) test ./integration/... -tags=integration,augmenter -count=1 -timeout 1200s
+# test-e2e brings the compose stack up and down itself (test/e2e/README.md) and
+# skips, saying why, when Docker or the augmenter image is missing.
+test-e2e:
+	$(TEST_MOD) $(GO) test ./e2e/... -tags=e2e -count=1 -timeout 900s -v
 
 # fuzz-smoke: FuzzOpenPDF and FuzzParseToken, $(FUZZ_TIME) each (LLD §13.2).
 # Phase 5 adds the targets; until then there is nothing to run.
