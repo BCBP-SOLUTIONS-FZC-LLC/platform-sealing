@@ -214,18 +214,17 @@ jobs:
       - name: Private module access
         run: git config --global url."https://x-access-token:${{ secrets.GO_PRIVATE_TOKEN }}@github.com/".insteadOf "https://github.com/"
 
-      # The augmenter image is a private GHCR package. Use a token that can read
-      # packages; if the login fails the suite cannot pull it and is reported as
-      # skipped, which the check below turns into a failure.
-      - name: Log in to GHCR
-        uses: docker/login-action@af1e73f918a031802d376d3c8bbc3fe56130a9b0 # v4.4.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.CI_REPO_READ_TOKEN || secrets.GO_PRIVATE_TOKEN || github.token }}
-
+      # The augmenter image is a private GHCR package, and a token that logs in
+      # is not always allowed to read it: the script tries each credential
+      # (CI_REPO_READ_TOKEN, GO_PRIVATE_TOKEN, then this job's token) and keeps
+      # the first that can pull. It fails with the fix if none can.
       - name: Pull the augmenter image
-        run: docker pull --platform linux/amd64 ghcr.io/bcbp-solutions-fzc-llc/platform-pades-augmenter:latest
+        env:
+          ACTOR: ${{ github.actor }}
+          CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+          GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/pull-augmenter-image.sh
 
       - name: Run the end-to-end tests
         shell: bash
