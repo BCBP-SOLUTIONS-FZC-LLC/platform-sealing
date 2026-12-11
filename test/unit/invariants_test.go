@@ -226,7 +226,10 @@ func TestInvariant_NoPrivateKeyInLibrary(t *testing.T) {
 			ast.Inspect(f, func(n ast.Node) bool {
 				if sel, ok := n.(*ast.SelectorExpr); ok {
 					name := sel.Sel.Name
-					if name == "PrivateKey" || (name == "Signer" && isIdent(sel.X, "crypto")) {
+					// A crypto.Signer that asks the key service to sign holds no key:
+					// the transit packages offer one (CryptoSigner, §5.3, §10.5).
+					keyless := strings.Contains(filepath.ToSlash(path), "adapter/transit/") || strings.Contains(filepath.ToSlash(path), "pkg/transit/")
+					if name == "PrivateKey" || (name == "Signer" && isIdent(sel.X, "crypto") && !keyless) {
 						t.Errorf("%s: %s names %s.%s", fset.Position(sel.Pos()), path, exprName(sel.X), name)
 					}
 				}
