@@ -64,6 +64,11 @@ type LeafOptions struct {
 	NotBefore, NotAfter time.Time
 	EKU                 EKUMode // TSA leaves only
 	CommonName          string
+	// KeyUsage replaces the default digitalSignature of a leaf when not zero, and
+	// AsCA makes the leaf a CA certificate: both build a certificate that must
+	// not seal.
+	KeyUsage x509.KeyUsage
+	AsCA     bool
 }
 
 // NewCA builds the test PKI. AIA and CDP extensions arrive with NewRevocation.
@@ -201,6 +206,12 @@ func mustCert(t testing.TB, cn string, parent *Cert, isCA bool, o LeafOptions, p
 		tmpl.KeyUsage = x509.KeyUsageCertSign | x509.KeyUsageCRLSign
 	default:
 		tmpl.KeyUsage = x509.KeyUsageDigitalSignature
+		if o.KeyUsage != 0 {
+			tmpl.KeyUsage = o.KeyUsage
+		}
+		if o.AsCA {
+			tmpl.IsCA = true
+		}
 	}
 	signer, issuer := key, tmpl
 	if parent != nil {

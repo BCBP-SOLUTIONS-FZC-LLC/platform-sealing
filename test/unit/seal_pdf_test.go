@@ -449,6 +449,8 @@ func TestPDF_ExpiredCertRefused(t *testing.T) {
 		{"untrusted", sealtest.ChainOptions{Untrusted: true}, sealerr.ReasonCertUntrusted},
 		{"another key", sealtest.ChainOptions{WrongKey: true}, sealerr.ReasonNoChain},
 		{"garbage", sealtest.ChainOptions{Garbage: true}, sealerr.ReasonNoChain},
+		{"a CA certificate as the leaf", sealtest.ChainOptions{Leaf: sealtest.LeafOptions{AsCA: true}}, sealerr.ReasonCertUntrusted},
+		{"a key usage without signatures", sealtest.ChainOptions{Leaf: sealtest.LeafOptions{KeyUsage: x509.KeyUsageKeyEncipherment}}, sealerr.ReasonCertUntrusted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newSealEnv(t, sealEnvOpts{noChain: true})

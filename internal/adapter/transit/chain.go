@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/adapter/metrics"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/verify"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealerr"
 )
 
@@ -129,6 +130,9 @@ func (c *Client) usable(chain []*x509.Certificate) error {
 	leaf := chain[0]
 	if now.Before(leaf.NotBefore) || now.After(leaf.NotAfter) {
 		return unavailable(sealerr.ReasonCertExpired, errors.New("transit: the sealing certificate is outside its validity"))
+	}
+	if err := verify.CheckSealingLeaf(leaf); err != nil {
+		return unavailable(sealerr.ReasonCertUntrusted, fmt.Errorf("transit: %w", err))
 	}
 	if c.cfg.Bundle == nil {
 		return nil

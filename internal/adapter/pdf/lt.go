@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/crypto/ocsp"
 
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/core/verify"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealerr"
 )
 
@@ -63,6 +64,9 @@ func CheckLongTerm(lt LongTerm) error {
 		candidates = append(candidates, c)
 	}
 	if lt.SignerTrust != nil {
+		if err := verify.CheckSealingLeaf(lt.Signer); err != nil {
+			return &sealerr.VerifyError{Reason: sealerr.ReasonCertUntrusted, Err: err}
+		}
 		if err := lt.checkChain(lt.Signer, *lt.SignerTrust, candidates, sealerr.ReasonCertUntrusted); err != nil {
 			return err
 		}
@@ -197,6 +201,9 @@ func sha1Signed(a x509.SignatureAlgorithm) bool {
 // certificates and the bundle (LLD §8.6 step 6), without revocation evidence:
 // the check for a B-T PDF accepted through AcceptBT. A failure is cert_untrusted.
 func CheckSignerChain(signer *x509.Certificate, tr Trust, embedded []*x509.Certificate, t time.Time) error {
+	if err := verify.CheckSealingLeaf(signer); err != nil {
+		return &sealerr.VerifyError{Reason: sealerr.ReasonCertUntrusted, Err: err}
+	}
 	inter := x509.NewCertPool()
 	if tr.Intermediates != nil {
 		inter = tr.Intermediates.Clone()
