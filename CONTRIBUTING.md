@@ -22,7 +22,7 @@ make test-unit    # the fast loop
 make help         # every target
 ```
 
-`make setup` installs the git hooks: pre-commit (tidy, fmt, lint, docs, metrics-lint) and pre-push (unit and contract tests, govulncheck). Skip once with `--no-verify`, or `SKIP_PREPUSH=1 git push`. Never leave a hook skipped in a pull request: CI runs the same gates.
+`make setup` installs the git hooks: pre-commit (tidy, fmt, lint, docs, metrics-lint) and pre-push (unit and contract tests, govulncheck, Trivy). Skip once with `--no-verify`, or `SKIP_PREPUSH=1 git push`. Never leave a hook skipped in a pull request: CI runs the same gates.
 
 ## Project layout
 
