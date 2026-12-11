@@ -1,19 +1,23 @@
+# https://golangci-lint.run/docs/configuration/
 version: "2"
 
+run:
+  timeout: 5m
+
 linters:
-  default: none
+  # standard = errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
   enable:
-    - errcheck
-    - govet
-    - ineffassign
-    - staticcheck
-    - unused
+    - bodyclose   # every HTTP response body is closed (transit, tsa, augment clients)
+    - noctx       # every HTTP request carries a context (deadline, cancellation)
+    - nilerr      # an error is never swallowed by returning nil
+    - unparam     # unused parameters and constant results
+    - unconvert
+    - exhaustive
     - gocritic
     - misspell
-    - unconvert
     - gosec
     - errorlint
-    - exhaustive
     - depguard
     - revive
   settings:
@@ -83,10 +87,18 @@ linters:
       default-signifies-exhaustive: true
   # revive's exported rule is a pkg/ gate (LLD §3.2); tests, tools and
   # internal packages document what matters without it.
+  #
+  # Test code and the e2e and integration harnesses shell out to docker and bind
+  # local ports with short-lived scratch contexts, so noctx and unparam would
+  # only add noise there; the library's own HTTP clients stay covered.
   exclusions:
     rules:
       - linters: [revive]
         path-except: ^pkg/
+      - linters: [noctx, unparam]
+        path: ^test/
+      - linters: [noctx, unparam]
+        path: _test\.go$
 
 formatters:
   enable:

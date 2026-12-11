@@ -95,8 +95,8 @@ type set struct {
 
 var active atomic.Pointer[set]
 
-// Replace installs s (nil disables everything) and returns the previous set.
-func replace(s *set) *set { return active.Swap(s) }
+// replace installs s (nil disables everything).
+func replace(s *set) { active.Store(s) }
 
 // Reset disables every collector; tests use it to restore process state.
 func Reset() { replace(nil) }

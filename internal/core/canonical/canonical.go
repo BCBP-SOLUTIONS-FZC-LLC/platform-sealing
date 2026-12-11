@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/gowebpki/jcs"
@@ -49,10 +50,13 @@ func checkIntegers(raw []byte) error {
 	dec.UseNumber()
 	for {
 		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return nil // the walk is complete
+		}
 		if err != nil {
-			// raw is valid JSON (jcs.Transform accepted it), so the only
-			// possible error is io.EOF: the walk is complete.
-			return nil
+			// raw is valid JSON (jcs.Transform accepted it), so this cannot
+			// happen; refuse rather than pass a value that was not fully checked.
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
 		n, ok := tok.(json.Number)
 		if !ok {

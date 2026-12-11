@@ -208,6 +208,7 @@ func (f *TSA) respond(req timestamp.Request, fl TSAFaults) (*tsaResp, error) {
 	// a verifier under test is the one to refuse it.
 	parsed, err := timestamp.Parse(env.Token.FullBytes)
 	if err != nil {
+		//nolint:nilerr // deliberate: a fake returns what it issued so the verifier under test refuses it
 		return &tsaResp{raw: raw, RawToken: env.Token.FullBytes, SerialNumber: serialNo, Time: ts.Time}, nil
 	}
 	return &tsaResp{raw: raw, RawToken: env.Token.FullBytes, SerialNumber: parsed.SerialNumber, Time: parsed.Time}, nil

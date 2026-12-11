@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Metric `outcome` is `success` or `error`**, matching the registry's enum (the registry's `failure` is unused; delta #55).
 - **Timestamp trust bundle:** `TSA_TRUST_BUNDLE_ROOTS_FILE` and `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` replace the single-file `TSA_TRUST_BUNDLE_FILE`, which is deprecated and reported in `Settings.Warnings`.
 
+- **Lint:** `.golangci.yml` is in the layout of the IAM services (standard set plus `bodyclose`, `noctx`, `nilerr`, `unparam`; test code excluded from `noctx` and `unparam`). `canonical` now refuses, instead of passing, a JSON decode error that cannot occur; an unused return value of the metrics set swap was removed.
+
 ### Fixed
 
 - **HTTP 429 is retried like a 5xx** in the transit client, the TSA adapter and the augment adapter, instead of failing at once (delta #56).
