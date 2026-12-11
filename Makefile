@@ -4,12 +4,15 @@
 -include .env
 
 APP_NAME      ?= platform-sealing
+APP_ENV       ?= dev
 GO            ?= go
 BUILD_VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
 # Private modules (platform-gincommon) resolve over SSH.
 export GOPRIVATE ?= github.com/BCBP-SOLUTIONS-FZC-LLC/*
 export GONOSUMDB ?= github.com/BCBP-SOLUTIONS-FZC-LLC/*
+
+export APP_NAME APP_ENV BUILD_VERSION
 
 # Docker socket for testcontainers-go (Phase 5 integration suite).
 DOCKER_SOCKET := $(shell if [ -S /Users/$(USER)/.docker/run/docker.sock ]; then echo unix:///Users/$(USER)/.docker/run/docker.sock; elif [ -S /var/run/docker.sock ]; then echo unix:///var/run/docker.sock; fi)
@@ -48,6 +51,45 @@ setup install-hooks:
 	@cp .githooks/pre-commit .git/hooks/pre-commit
 	@chmod +x .git/hooks/pre-commit
 	@echo "Installed git hooks"
+
+# godoc: serve package documentation locally using pkgsite.
+# Opens http://localhost:8080 - browse to the module path in the UI.
+.PHONY: godoc
+godoc:
+	@echo "Starting pkgsite at http://localhost:8080 - press Ctrl-C to stop"
+	$(GO) run golang.org/x/pkgsite/cmd/pkgsite@latest -open .
+
+.PHONY: help
+help:
+	@echo "Available commands (platform-sealing is a library: there is no server to run):"
+	@echo "  make setup            - install .githooks/pre-commit into .git/hooks"
+	@echo "  make tidy             - go mod tidy in the library, test/ and tools/ modules"
+	@echo "  make fmt              - gofmt -l -w ."
+	@echo "  make fmt-check        - verify gofmt formatting (mirrors CI)"
+	@echo "  make vet              - go vet (default build + every test build tag)"
+	@echo "  make lint             - golangci-lint (default build + every test build tag), then arch-lint"
+	@echo "  make arch-lint        - go-arch-lint boundaries + network-import and forbidden-dependency checks"
+	@echo "  make docs-check       - mermaid diagrams embedded byte-identically in ARCHITECTURE.md"
+	@echo "  make metrics-lint     - collectors vs registry entries; generated metric-registry.md up to date"
+	@echo "  make metrics-doc      - regenerate docs/observability/metric-registry.md"
+	@echo "  make test             - unit + contract + integration tests (integration needs Docker)"
+	@echo "  make test-ci          - race detector + merged coverage + the 95% gate (used in CI)"
+	@echo "  make test-unit        - unit tests only (no Docker)"
+	@echo "  make test-contract    - byte-compat fixtures (UPDATE_GOLDEN=1 refreshes them after a reviewed format change)"
+	@echo "  make test-integration - OpenBao dev container suite (requires Docker)"
+	@echo "  make test-e2e         - docker compose stack with the real augmenter (requires Docker and the augmenter image)"
+	@echo "  make e2e-clean        - remove containers and networks left by an interrupted test-e2e"
+	@echo "  make race             - the three suites with -race and coverage, no gate"
+	@echo "  make fuzz-smoke       - FuzzOpenPDF and FuzzParseToken, FUZZ_TIME each (default 30s)"
+	@echo "  make build            - compile the library, the test module and its commands (pkisrv, mkbt)"
+	@echo "  make cover            - coverage HTML report (runs test-ci first)"
+	@echo "  make cover-func       - coverage summary by function (runs test-ci first)"
+	@echo "  make ci               - tidy + fmt-check + vet + lint + docs-check + metrics-lint + test-ci + vuln-check"
+	@echo "  make mod-verify       - go mod verify in all three modules"
+	@echo "  make toolchain-check  - the Go toolchain pin is the same in all three modules"
+	@echo "  make vuln-check       - govulncheck on internal and pkg"
+	@echo "  make godoc            - serve local godoc/pkgsite at http://localhost:8080"
+	@echo "  make clean            - remove build artefacts and coverage files"
 
 # -----------------------------
 # GO BASICS (LLD §13.2 "Module hygiene")
@@ -176,6 +218,54 @@ test-e2e:
 fuzz-smoke:
 	FUZZ_TIME=$(FUZZ_TIME) GO=$(GO) bash scripts/fuzz-smoke.sh
 
+.PHONY: race
+race: | .coverage
+	$(MAKE) _test-unit _test-integration _test-contract
+
+# -----------------------------
+# BUILD
+# -----------------------------
+# A library: there is no binary to ship. build proves everything compiles,
+# including the test module's commands (the e2e PKI server and the B-T PDF tool).
+.PHONY: build
+build:
+	@echo "Building..."
+	$(GO) build ./...
+	$(TEST_MOD) $(GO) build ./...
+	$(TEST_MOD) $(GO) build -tags=$(ALL_TEST_TAGS) ./...
+
+# e2e-clean: remove what an interrupted `make test-e2e` left behind (compose
+# projects named sealing-e2e-*), without touching anything else.
+.PHONY: e2e-clean
+e2e-clean:
+	@ids=$$(docker ps -a --format '{{.ID}} {{.Label "com.docker.compose.project"}}' 2>/dev/null | awk '$$2 ~ /^sealing-e2e-/ {print $$1}'); \
+	if [ -z "$$ids" ]; then echo "no leftover e2e containers"; else docker rm -f $$ids; fi
+	@nets=$$(docker network ls --format '{{.ID}} {{.Name}}' 2>/dev/null | awk '$$2 ~ /^sealing-e2e-/ {print $$1}'); \
+	if [ -n "$$nets" ]; then docker network rm $$nets; fi
+	@rm -rf test/e2e/.run
+
+# -----------------------------
+# CI
+# -----------------------------
+# The same gates CI runs (.github/workflows/ci.yml), in the same order.
+.PHONY: ci
+ci: tidy fmt-check vet lint docs-check metrics-lint test-ci vuln-check
+
+# -----------------------------
+# COVERAGE
+# -----------------------------
+.PHONY: cover
+cover: test-ci
+	$(GO) tool cover -html=coverage.out
+
 .PHONY: cover-func
-cover-func:
+cover-func: test-ci
 	$(GO) tool cover -func=coverage.out
+
+# -----------------------------
+# CLEAN
+# -----------------------------
+.PHONY: clean
+clean:
+	rm -rf .coverage test/e2e/.run
+	rm -f coverage.out coverage.html

@@ -114,7 +114,10 @@ See `pkg/sealtest` and `test/unit/*_test.go` for complete uses, including a fake
 ## Development
 
 ```sh
+make help                           # every target
 make setup                          # install git hooks
+make ci                             # all CI gates in one go
+make test-e2e                       # docker compose stack with the real augmenter
 make lint arch-lint test-ci         # the gates of LLD §13.2
 make metrics-lint docs-check        # observability registry and diagram drift
 make fuzz-smoke                     # FuzzOpenPDF and FuzzParseToken
