@@ -7,7 +7,8 @@
 
   Why these entries exist: Dependency-Check's Go analyzer lists the whole module
   graph (`go list -m all`), not the packages the library compiles. Every module
-  below is in the graph only; none is built into pkg/ or internal/ (checked with
+  below is in the graph only, except goccy/go-yaml (its entry says why); none of
+  the others is built into pkg/ or internal/ (checked with
   `go list -deps ./pkg/... ./internal/...`). Trivy and govulncheck, which read
   what is compiled and reachable, report nothing for them.
 -->
@@ -53,5 +54,12 @@
     <packageUrl regex="true">^pkg:golang/github\.com/googlecloudplatform/opentelemetry-operations-go/detectors/gcp@.*$</packageUrl>
     <cve>CVE-2026-24051</cve>
     <cve>CVE-2026-39883</cve>
+  </suppress>
+
+  <!-- Compiled in (through platform-gincommon), so this one is not a "not reachable" case: it is a different project. -->
+  <suppress until="2027-03-12Z">
+    <notes>False positive by name. CVE-2022-3064 (GHSA-6q6q-88xp-6f2r) affects gopkg.in/yaml.v2 before 2.2.4 only; goccy/go-yaml is a separate implementation that Dependency-Check matches to the go-yaml CPE. goccy/go-yaml is compiled in (platform-gincommon, through internal/adapter/metrics); Trivy and govulncheck report nothing for it. Owner: platform-sealing maintainers.</notes>
+    <packageUrl regex="true">^pkg:golang/github\.com/goccy/go-yaml@.*$</packageUrl>
+    <cve>CVE-2022-3064</cve>
   </suppress>
 </suppressions>
