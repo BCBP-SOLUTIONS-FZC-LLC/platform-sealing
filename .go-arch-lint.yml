@@ -96,7 +96,7 @@ deps:
     mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, ad-transit]
     canUse: [gincommon]
   pkg-tsa:
-    mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, ad-tsa]
+    mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, ad-tsa, core-verify]
     canUse: [gincommon]
   pkg-augment:
     mayDependOn: [pkg-sealerr, ad-augment]
