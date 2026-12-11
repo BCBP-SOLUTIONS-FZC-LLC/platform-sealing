@@ -75,6 +75,8 @@ services:
       AUGMENTER_PKI_CA_FILE: /e2e/pki/root.pem
       AUGMENTER_PKI_URL_PREFIXES: http://pki:8081/
       AUGMENTER_PKI_TIMEOUT: 800ms
+      # The augmenter chart's deployed limit (20 MiB); the e2e size test relies on it. Keep SEALING_MAX_PDF_BYTES at or below it.
+      AUGMENTER_MAX_PDF_BYTES: ${AUGMENTER_MAX_PDF_BYTES:-20971520}
     volumes:
       - ${E2E_DIR}:/e2e:ro
     ports:

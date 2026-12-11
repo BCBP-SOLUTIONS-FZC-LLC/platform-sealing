@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -575,5 +576,138 @@ func TestE2E_OfflineVerification(t *testing.T) {
 	// The live key source cannot verify now, and says so as an outage.
 	if err := stack.recVer.Verify(ctx, tn.id, rec); sealerr.ReasonOf(err) != sealerr.ReasonKeyUnavailable || !sealerr.IsRetryable(err) {
 		t.Fatalf("live verify during an outage: %v", err)
+	}
+}
+
+// The augmenter's refusal of a revocation is visible in its own metrics as a failure with code "revoked", not as an
+// error: the signal Platform alerts on separately from outages (augmenter LLD §12.2, delta D9).
+func TestE2E_AugmenterReportsRevocationAsFailure(t *testing.T) {
+	tn := newTenant(t)
+	tn.provision(t, 1, false)
+	tn.revoke(t, 1)
+	if _, err := sealPDF(t, tn); !errors.Is(err, sealerr.ErrSealingUnavailable) {
+		t.Fatalf("revoked sealing certificate: %v", err)
+	}
+	var line string
+	for _, l := range strings.Split(httpGet(t, augM+"/metrics"), "\n") {
+		if strings.HasPrefix(l, "platform_pades_augment_requests_total{") && strings.Contains(l, `code="revoked"`) {
+			line = l
+		}
+	}
+	if line == "" || !strings.Contains(line, `outcome="failure"`) {
+		t.Fatalf("no failure/revoked counter on the augmenter: %q", line)
+	}
+}
+
+// Several tenants seal at once through one augmenter (below its concurrency limit): every result is a verified B-LT.
+func TestE2E_ConcurrentSeals(t *testing.T) {
+	const n = 6
+	tenants := make([]*tenant, n)
+	for i := range tenants {
+		tenants[i] = newTenant(t)
+		tenants[i].provision(t, 1, false)
+	}
+	type outcome struct {
+		sealed pades.PDFSealed
+		err    error
+	}
+	results := make([]outcome, n)
+	var wg sync.WaitGroup
+	for i := range tenants {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i].sealed, results[i].err = stack.pdf.SealPDF(context.Background(), tenants[i].id, pades.PDFSeal{
+				PDF: sealtest.NewPDF(t), SignerName: fmt.Sprintf("approver-%d", i), Location: "department-uuid",
+			})
+		}()
+	}
+	wg.Wait()
+	for i, r := range results {
+		if r.err != nil {
+			t.Fatalf("seal %d: %v", i, r.err)
+		}
+		res, err := stack.verify.VerifyPDF(context.Background(), tenants[i].id, r.sealed.KeyVersion, r.sealed.PDF)
+		if err != nil || res.Level != pades.LevelBLT || res.SignerName != fmt.Sprintf("approver-%d", i) {
+			t.Fatalf("verify %d: %+v %v", i, res, err)
+		}
+	}
+}
+
+// Tender documents are never written to the augmenter's logs or metrics (augmenter LLD §11): seal a PDF that carries
+// a marker string, through success, then a refusal, and look for the marker in everything the container prints.
+func TestE2E_AugmenterKeepsDocumentContentOut(t *testing.T) {
+	const marker = "TENDER-SECRET-MARKER-7f3a9c-01" // the same length as the text it replaces, so the offsets stay valid
+	doc := bytes.Replace(sealtest.NewPDF(t), []byte("platform-sealing test document"), []byte(marker), 1)
+	if !bytes.Contains(doc, []byte(marker)) {
+		t.Fatal("marker not placed")
+	}
+	ok := newTenant(t)
+	ok.provision(t, 1, false)
+	if _, err := stack.pdf.SealPDF(context.Background(), ok.id, pades.PDFSeal{PDF: doc, SignerName: "approver-uuid", Location: "department-uuid"}); err != nil {
+		t.Fatal(err)
+	}
+	bad := newTenant(t)
+	bad.provision(t, 1, false)
+	bad.revoke(t, 1)
+	if _, err := stack.pdf.SealPDF(context.Background(), bad.id, pades.PDFSeal{PDF: doc, SignerName: "approver-uuid", Location: "department-uuid"}); err == nil {
+		t.Fatal("expected a refusal")
+	}
+	logs, err := compose("logs", "--no-color", "augmenter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(logs, "TENDER-SECRET-MARKER") || strings.Contains(httpGet(t, augM+"/metrics"), "TENDER-SECRET-MARKER") {
+		t.Fatal("document content reached the augmenter's logs or metrics")
+	}
+	if !strings.Contains(logs, "request_id") {
+		t.Fatalf("the augmenter logged nothing about the requests (is the check looking at the right container?):\n%s", logs)
+	}
+}
+
+// bigPDF is NewPDF with one extra unreferenced stream object, about size bytes in all, still a valid single-page file.
+func bigPDF(size int) []byte {
+	pad := bytes.Repeat([]byte("0123456789abcdef"), (size+15)/16)
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+		"<< /Length 59 >>\nstream\nBT /F1 18 Tf 72 760 Td (platform-sealing test document) Tj ET\nendstream",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(pad), pad),
+	}
+	var b bytes.Buffer
+	b.WriteString("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+	offsets := make([]int, len(objs))
+	for i, o := range objs {
+		offsets[i] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objs)+1)
+	for _, off := range offsets {
+		fmt.Fprintf(&b, "%010d 00000 n \n", off)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
+	return b.Bytes()
+}
+
+// The library accepts up to 64 MiB, the deployed augmenter 20 MiB (docker-compose.yaml, the chart's value). A PDF in
+// between is refused by the augmenter with 413 `bad_input`, which §7.5.4 maps to ErrSealingUnavailable
+// `augment_invalid`: nothing is returned, and the augmenter is not counted as down. This is why SEALING_MAX_PDF_BYTES
+// must not exceed the augmenter's limit (§16 memory note).
+func TestE2E_AugmenterSizeLimit(t *testing.T) {
+	tn := newTenant(t)
+	tn.provision(t, 1, false)
+	got, err := stack.pdf.SealPDF(context.Background(), tn.id, pades.PDFSeal{PDF: bigPDF(21 << 20), SignerName: "approver-uuid", Location: "department-uuid"})
+	if got.PDF != nil {
+		t.Fatal("output for a PDF over the augmenter's limit")
+	}
+	wantKind(t, err, sealerr.ErrSealingUnavailable, sealerr.ReasonAugmentInvalid)
+	// Not asserted: IsRetryable is true for every ErrSealingUnavailable, including this one, although the §16 table
+	// says "no retry" for augment_invalid. Recorded as a finding in the Phase report, not fixed here.
+	// the augmenter is still healthy afterwards
+	if _, err := sealPDF(t, tn); err != nil {
+		t.Fatalf("after the refusal: %v", err)
 	}
 }
