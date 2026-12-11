@@ -97,7 +97,7 @@ Deadline (`SEALING_SEAL_TIMEOUT`, default 12s) → bulkhead slot → latest key 
 
 ### Metrics
 
-`platform_sealing_operations_total{operation, outcome, reason}` (`outcome` is `success` or `error`, never `failure`), `platform_sealing_duration_seconds{operation}`, `platform_sealing_chain_cache_entries`. Built with `gincommon.NewShared*Vec`; status `proposed` until observability governance ratifies them. Spans: `sealing.<operation>` and `sealing.<dependency>.<operation>` through `gincommon.StartSpan` (client spans) with `outcome` and `key_version` via `SetSpanAttribute`. No tenant id, digest, key name or error text as a label or attribute.
+`platform_sealing_operations_total{operation, outcome, reason}` (`outcome` is `success` or `error`, never `failure`), `platform_sealing_duration_seconds{operation}`, `platform_sealing_chain_cache_entries`. Built with `gincommon.NewShared*Vec`; status `approved` (ratified by observability governance; platform-gincommon v2.10.2, delta #60); `make metrics-lint` checks the status against the central registry. Spans: `sealing.<operation>` and `sealing.<dependency>.<operation>` through `gincommon.StartSpan` (client spans) with `outcome` and `key_version` via `SetSpanAttribute`. No tenant id, digest, key name or error text as a label or attribute.
 
 ### Key Configuration Defaults
 
@@ -130,8 +130,8 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 ## Current Status (2026-12-12)
 
 - `v0.1.0` is the first release (2026-12-12); a maintainer creates the tag, never Claude or automation. Phase 0 is done. Phase 1 (adoption) waits on the Tender Service.
-- Implemented: record seal and verify, anchor, `SealPDF` and `VerifyPDF`, transit, TSA and augment clients, `sealtest`, `config.FromEnv`, `Probe`, metrics and spans through platform-gincommon v2.10.1, byte-compat fixtures, the OpenBao integration suite and the e2e suite (11 tests, all passing against the real augmenter), the production-readiness hardening (delta #56).
-- Not yet: golden fixtures from Tender's own output (delta #50, extraction validation before Tender adopts); an SL-R-1 repeat on real Tender output; Kubernetes-auth against a real cluster; an OpenBao PKI as the real PKI; ratification of the `platform_sealing_*` metrics (governance); the #31 CRL rule.
+- Implemented: record seal and verify, anchor, `SealPDF` and `VerifyPDF`, transit, TSA and augment clients, `sealtest`, `config.FromEnv`, `Probe`, metrics and spans through platform-gincommon v2.10.2, byte-compat fixtures, the OpenBao integration suite and the e2e suite (11 tests, all passing against the real augmenter), the production-readiness hardening (delta #56).
+- Not yet: golden fixtures from Tender's own output (delta #50, extraction validation before Tender adopts); an SL-R-1 repeat on real Tender output; Kubernetes-auth against a real cluster; an OpenBao PKI as the real PKI; the #31 CRL rule.
 - The pipeline, hooks, Makefile and docs follow platform-gincommon's layout. The pipeline has run on PR #1 (`chore/pipeline-docs-and-hardening`) and all jobs pass: test with the 98% gate, fuzz smoke, quality, Trivy and the consumer smoke test. The manual E2E workflow has not run on GitHub; `GO_PRIVATE_TOKEN` may lack read access to the augmenter repository for it. PR #1 is not merged.
 
 ## Key Design Decisions
@@ -145,7 +145,7 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 7. **An outage is not tamper.** A key service that cannot be reached during `Verify` is `key_unavailable` (retryable), never `signature_invalid`.
 8. **Sealing leaf rule (delta #56).** `verify.CheckSealingLeaf`: not a CA, and a key usage, when present, includes `digitalSignature` or `contentCommitment`. Applied at seal, chain load and verify.
 9. **Bounded everything (delta #56).** Bulkhead, deadlines, size limits checked before any call (including the augmenter's limit), a bounded chain cache, 429 retried like 5xx.
-10. **Metrics only through platform-gincommon (deltas #35, #37, #55).** `outcome` is `success` or `error`; `platform_sealing_*` entries are registry entries, ratified by governance, not by this repo.
+10. **Metrics only through platform-gincommon (deltas #35, #37, #55).** `outcome` is `success` or `error`; `platform_sealing_*` entries are registry entries, ratified by governance (approved in platform-gincommon v2.10.2, delta #60), not by this repo.
 11. **Byte-compat fixtures of our own output (delta #54).** Because the formats are frozen, the output is pinned with goldens.
 12. **IDE diagnostics are often stale** (especially for `test/` modules and build tags); `go build` and `go vet` are the source of truth. When reading gate logs, grep for `shouldn't|FAIL|issues`: condensed output once hid an arch-lint failure.
 
@@ -166,7 +166,7 @@ Required secrets: `GO_PRIVATE_TOKEN` (private modules) and `NVD_API_KEY` (Depend
 ## Extending the Library
 
 - **A new option or operation:** find its LLD section; put shared pure logic in `internal/core`, I/O in the adapter that owns it; expose from `pkg/`; every failure gets a `sealerr` kind and a bounded reason; tests (failure paths and no partial output) in the same commit; update `docs/test-matrix.md`, `ARCHITECTURE.md` and `CHANGELOG.md`. See `/new-reason` for a new reason.
-- **A new metric:** `internal/obsregistry` entry (`proposed`), collector in `internal/adapter/metrics` via `NewShared*Vec`, nil-safe recording, `make metrics-doc`, `make metrics-lint`.
+- **A new metric:** `internal/obsregistry` entry (`proposed`, or the central status), collector in `internal/adapter/metrics` via `NewShared*Vec`, nil-safe recording, `make metrics-doc`, `make metrics-lint`.
 - **A change to a sealed format:** do not. It needs a new `Seal.Version` and an LLD change.
 - **A new Go module:** do not; stop and ask.
 - **A dependency bump** (`digitorus/*` especially): use `/dependency-bump`.

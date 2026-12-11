@@ -19,7 +19,7 @@ The design is `docs/lld/platform-sealing-lld.md` (rev 1.12). Where code and LLD 
 | `pades.Verifier.VerifyPDF`: revision checker, CMS, long-term rules (§7.5.3, §8.6) | Implemented |
 | `augment.Client` (§5.6a) | Implemented |
 | `sealtest`: test CA, TSA, transit over TLS, OCSP/CRL, PDF, augmenter | Implemented |
-| Metrics, spans, `sealing.InitMetrics` (§11) | Implemented. The `platform_sealing_*` metrics are registered as `proposed` until governance ratifies them (delta #35) |
+| Metrics, spans, `sealing.InitMetrics` (§11) | Implemented. The `platform_sealing_*` metrics are registered through platform-gincommon and `approved` by governance since v2.10.2 (deltas #35, #60) |
 | `transit` and `tsa` adapters and packages, `pdfsign` wrapper, `pades.PDFSealer` (`SealPDF`), `transit.NewArchiveKeySource`, `sealing.Probe`, `config.FromEnv` | Implemented |
 | Byte-compat fixtures of the library's own output (§14.3 item 2) | Implemented (delta #54) |
 | Golden fixtures from Tender's code (§14.3 item 1) | **Not yet:** extraction validation before Tender adopts the library (delta #50) |
@@ -532,7 +532,7 @@ All signals go through `platform-gincommon` (SL-D-3). The library imports no `pr
 | Span | client spans per call to OpenBao, the TSA and the augmenter | `gincommon.StartSpan` with `WithSpanKind`; attributes `outcome` and `key_version` through `SetSpanAttribute` |
 | Logs | through the injected `gincommon.Logger` (`WithLogger`) | never contain a secret, a digest as a label, a tenant id as a label or free text from a peer |
 
-The collectors are `NewShared*Vec` registry entries (`status: proposed`, owner platform-sealing) validated against the platform registry in `TestMetricsStandard_ScrapeValidates`; `make metrics-lint` also fails when the generated inventory in `docs/observability/metric-registry.md` drifts. A registration failure never fails a seal (FAIL-1 below). Tenant ids, digests and error text are never labels: cardinality is operations × outcomes × twenty reasons.
+The collectors are `NewShared*Vec` registry entries (`status: approved`, owner platform-sealing, the same status as in the central registry) validated against the platform registry in `TestMetricsStandard_ScrapeValidates`; `make metrics-lint` also fails when the status differs from the central registry's or the generated inventory in `docs/observability/metric-registry.md` drifts. A registration failure never fails a seal (FAIL-1 below). Tenant ids, digests and error text are never labels: cardinality is operations × outcomes × twenty reasons.
 
 ---
 
@@ -661,10 +661,10 @@ Before a service ships on `v0.x`, verify:
 
 | Step | Where | Gate |
 |---|---|---|
-| Propose a metric | add the entry to `internal/obsregistry` with `status: proposed`, owner `platform-sealing`, labels, help, buckets | `make metrics-lint` |
+| Propose a metric | add the entry to `internal/obsregistry` with `status: proposed` (or the central status, once ratified), owner `platform-sealing`, labels, help, buckets | `make metrics-lint` |
 | Regenerate inventory | `docs/observability/metric-registry.md` | inventory drift check in `make metrics-lint` and the pre-commit hook |
 | Validate the scrape | `TestMetricsStandard_ScrapeValidates` against platform-gincommon's registry (`library="platform-sealing"`) | `make test-ci` |
-| Ratify | observability governance flips `proposed` → `approved` | not this repo's decision; until then the entries stay `proposed` (delta #35) |
+| Ratify | observability governance flips `proposed` → `approved` in the central registry (platform-gincommon) | not this repo's decision; this library then bumps platform-gincommon and follows the status (the three `platform_sealing_*` entries: delta #60, v2.10.2) |
 
 ---
 

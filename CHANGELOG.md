@@ -10,7 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Not yet
 
 - Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).
-- Governance ratification of the `platform_sealing_*` metrics (delta #35, status `proposed` in the central registry).
 
 ## [0.1.0] - 2026-12-12
 
@@ -27,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`pkg/trust`, `pkg/sealerr`:** trust bundles; error kinds, `VerifyError` and bounded `Reason*` constants.
 - **`pkg/config`, `pkg/sealing`:** `config.FromEnv` and `FromLookup`; `sealing.InitMetrics` and `sealing.Probe` (LLD §5.9, §11, §12).
 - **`pkg/sealtest`:** test CA, TSA, OpenBao transit over TLS, OCSP/CRL, PDF generator, test-only augmenter (LLD §5.8).
-- **Metrics and spans:** `platform_sealing_*` collectors built from the central registry (platform-gincommon v2.10.1); spans go through `gincommon.StartSpan` as client spans and carry `outcome` and `key_version` (`gincommon.SetSpanAttribute`). `make metrics-lint` and the generated `docs/observability/metric-registry.md`.
+- **Metrics and spans:** `platform_sealing_*` collectors built from the central registry (platform-gincommon v2.10.2, where governance ratified the three entries: status `approved`, delta #60; `make metrics-lint` checks our status against the central registry's); spans go through `gincommon.StartSpan` as client spans and carry `outcome` and `key_version` (`gincommon.SetSpanAttribute`). `make metrics-lint` and the generated `docs/observability/metric-registry.md`.
 - **Hardening (delta #56):** `WithMaxConcurrentSeals` (default 8, `SEALING_MAX_CONCURRENT_SEALS`); early refusal of a PDF the augmenter cannot take (`AUGMENTER_MAX_PDF_BYTES`); the library version in the metrics label comes from build info.
 - **Tests:** `FuzzOpenPDF`, `FuzzParseToken` and `make fuzz-smoke`; fixtures from stock EU DSS 6.5.1 for classic and object-stream inputs (SL-R-1, closed); an integration suite against an OpenBao container (`-tags=integration`); an end-to-end suite with the real augmenter and the Sigstore timestamp authority in `docker-compose.yaml` (`make test-e2e`); `test/e2e/mkbt`, a tool that makes a B-T PDF under a running PKI.
 - **Byte-compat fixtures** frozen at v0.1.0: canonical vectors, `Seal` and `Anchor` JSON, signed revision of the sealed Tender sample PDFs (LLD §14.3 item 2, SL-P5; delta #54).

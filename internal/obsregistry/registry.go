@@ -1,8 +1,9 @@
 // Package obsregistry holds the library-local observability registry entries
-// (LLD §11.2, §11.3). Every platform_sealing_* entry is Proposed until the
-// Platform observability governance ratifies it (SL-OQ-5): no alert depends on
-// one. They are also in the central registry (platform-gincommon v2.10.0), which
-// builds them from its own entry: keep the two in step.
+// (LLD §11.2, §11.3). Every platform_sealing_* entry is Approved: Platform
+// observability governance ratified the three metrics (SL-OQ-5, delta #60;
+// platform-gincommon v2.10.2). They are also in the central registry, which
+// builds them from its own entry: the status is the central one, and
+// TestMetricsLint_Entries fails when the two differ.
 package obsregistry
 
 import (
@@ -14,7 +15,7 @@ import (
 type Entry struct {
 	Name    string
 	Type    string // counter, gauge, histogram
-	Status  string // proposed
+	Status  string // approved (or proposed, for an entry not yet ratified)
 	Labels  []string
 	Buckets string // registry bucket preset, "" for none
 	Help    string
@@ -34,11 +35,11 @@ var OperationValues = []string{"record", "pdf", "stamp", "anchor", "verify", "ve
 // (platform_dependency_request_seconds, platform_library_info) belong to the
 // central registry and are not repeated here.
 var Entries = []Entry{
-	{Name: Operations, Type: "counter", Status: "proposed", Labels: []string{"operation", "outcome", "reason"},
+	{Name: Operations, Type: "counter", Status: "approved", Labels: []string{"operation", "outcome", "reason"},
 		Help: "One per public call of platform-sealing, by operation, outcome (success, error) and bounded reason."},
-	{Name: Duration, Type: "histogram", Status: "proposed", Labels: []string{"operation"}, Buckets: "request_duration",
+	{Name: Duration, Type: "histogram", Status: "approved", Labels: []string{"operation"}, Buckets: "request_duration",
 		Help: "Wall time of one public call of platform-sealing."},
-	{Name: ChainCache, Type: "gauge", Status: "proposed",
+	{Name: ChainCache, Type: "gauge", Status: "approved",
 		Help: "Certificate chains cached by the transit client, one per tenant and key version."},
 }
 
@@ -48,7 +49,7 @@ func Markdown() string {
 	var b strings.Builder
 	b.WriteString("# platform-sealing metrics registry\n\n")
 	b.WriteString("<!-- Generated from internal/obsregistry/registry.go by `make metrics-doc`. Do not edit. -->\n\n")
-	b.WriteString("platform-sealing's entry in the Platform Observability Registry (LLD §11.2, §11.3). Every metric is Tier 1 and carries `domain`, `service` and `environment` from `gincommon.MetricsConstLabels()`. The `platform_sealing_*` metrics are in the central registry since platform-gincommon v2.10.0 with status **proposed** (SL-OQ-5, governance ratification pending); gincommon builds them from that entry, so this table must match it. `sealing.InitMetrics` returns a `RegistrationWarning` for each only before the service has called `gincommon.ObservabilityMiddlewares`.\n\n")
+	b.WriteString("platform-sealing's entry in the Platform Observability Registry (LLD §11.2, §11.3). Every metric is Tier 1 and carries `domain`, `service` and `environment` from `gincommon.MetricsConstLabels()`. The `platform_sealing_*` metrics are in the central registry (since platform-gincommon v2.10.0) with status **approved**: governance ratified them (SL-OQ-5; platform-gincommon v2.10.2). gincommon builds them from that entry, so this table must match it, and `make metrics-lint` fails when it does not. `sealing.InitMetrics` returns a `RegistrationWarning` for each only before the service has called `gincommon.ObservabilityMiddlewares`.\n\n")
 	b.WriteString("| Metric | Type | Status | Labels | Buckets | Meaning |\n|---|---|---|---|---|---|\n")
 	for _, e := range Entries {
 		labels, buckets := "—", "—"

@@ -58,10 +58,10 @@ docs/                ← lld/ (design; Appendix B is the delta report), test-mat
 
 ### A new metric
 
-1. Add the entry to `internal/obsregistry` (status `proposed`, owner `platform-sealing`, labels, help, buckets). Names are `platform_sealing_*`; no tenant id, digest, key name or error text as a label.
+1. Add the entry to `internal/obsregistry` (status `proposed`, owner `platform-sealing`; the same entry goes into the central registry in platform-gincommon, labels, help, buckets). Names are `platform_sealing_*`; no tenant id, digest, key name or error text as a label.
 2. Build the collector in `internal/adapter/metrics` with `gincommon.NewShared*Vec`, and record through the nil-safe helpers so an unregistered collector never fails a seal.
 3. `make metrics-doc` regenerates `docs/observability/metric-registry.md`; `make metrics-lint` and `TestMetricsStandard_ScrapeValidates` must pass.
-4. Ratification is observability governance's decision, not this repo's.
+4. Ratification is observability governance's decision, not this repo's. When the central registry flips an entry to `approved` and platform-gincommon releases, bump it here and set the same status in `internal/obsregistry`: `make metrics-lint` fails while the two differ (the three `platform_sealing_*` entries have been `approved` since platform-gincommon v2.10.2).
 
 ### A new network dependency or a new Go module
 
