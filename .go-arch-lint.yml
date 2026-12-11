@@ -84,7 +84,7 @@ deps:
     mayDependOn: [obsregistry, pkg-sealerr]
     canUse: [gincommon]
   pkg-sealing:
-    mayDependOn: [pkg-sealerr, ad-metrics, obsregistry]
+    mayDependOn: [pkg-sealerr, ad-metrics, obsregistry, pkg-transit, pkg-tsa]
     canUse: [gincommon]
   pkg-seal:
     mayDependOn: [pkg-sealerr, pkg-trust, core-verify, ad-metrics]
@@ -102,7 +102,7 @@ deps:
     mayDependOn: [pkg-sealerr, ad-augment]
     canUse: [gincommon]
   pkg-config:
-    mayDependOn: [pkg-transit, pkg-tsa, pkg-augment, pkg-pades, pkg-trust]
+    mayDependOn: [pkg-transit, pkg-tsa, pkg-augment, pkg-pades, pkg-trust, pkg-seal, pkg-sealerr]
   pkg-sealtest:
     mayDependOn: [pkg-seal, pkg-pades, pkg-trust, pkg-transit, pkg-tsa]
     canUse: [pdfsign, pkcs7, timestamp, xcrypto]

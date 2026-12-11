@@ -1,6 +1,5 @@
 // Package sealing provides process-level helpers: InitMetrics and
-// RegistrationWarning (LLD §5.9). Probe (§20.1) comes with the transit and
-// timestamp clients.
+// RegistrationWarning, and Probe (LLD §5.9, §20.1).
 package sealing
 
 import (
