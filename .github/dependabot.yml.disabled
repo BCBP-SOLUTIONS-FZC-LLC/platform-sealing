@@ -1,0 +1,41 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels: [dependencies, go]
+
+  - package-ecosystem: gomod
+    directory: /test
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels: [dependencies, go]
+
+  - package-ecosystem: gomod
+    directory: /tools
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels: [dependencies, go]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels: [dependencies, github-actions]
+
+# DISABLED (temporarily) — GitHub only reads .github/dependabot.yml, so this renamed file
+# stops scheduled version-update checks and new Dependabot PRs for gomod and
+# github-actions without losing the configuration.
+#
+# Re-enable:  git mv .github/dependabot.yml.disabled .github/dependabot.yml
+#
+# A bump of a module in LLD §3.1 is fine; a new module needs approval, and the
+# Go baseline (go 1.27, forced by pdfsign) is a Platform decision (docs/lld-delta.md #49).
+#
+# Note: this does not turn off Dependabot *alerts* or *security updates* —
+# those are repository settings (Settings → Code security).
