@@ -175,5 +175,5 @@ Required secret: `PLATFORM_MODULES_TOKEN` (private modules). Shell logic lives i
 
 - Commands: `/test`, `/lint`, `/new-reason`.
 - Skills: `/release` (prepare the release commit; never tags unless asked), `/dependency-bump` (bump a module or the Go toolchain with the pinning policy).
-- Reviewers (read-only subagents): `evidence-trust-reviewer` (trust boundary, secrets, fail-closed), `format-compat-reviewer` (frozen formats, SemVer, CHANGELOG), `docs-consistency-reviewer` (docs against code).
+- Reviewers (read-only subagents): `evidence-trust-reviewer` (trust boundary, secrets, fail-closed), `format-compat-reviewer` (frozen formats, SemVer, CHANGELOG), `docs-consistency-reviewer` (docs against code), `e2e-triager` (names the failing component of a failed or skipped `make test-e2e` / E2E workflow run; read-only, never cleans the stack).
 - Hooks (`settings.json`): `pre-edit.sh` refuses edits to generated files (`docs/observability/metric-registry.md`, `coverage.out`); `post-edit.sh` runs `gofmt -w` on edited Go files and regenerates the metric inventory after a registry edit.
