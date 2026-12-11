@@ -9,6 +9,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealing"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealtest"
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/transit"
+	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/tsa"
 )
 
 // LLD §5.3, SL-OQ-16: verification from archived keys needs no network.
@@ -266,5 +268,39 @@ func TestConfig_FromEnv(t *testing.T) {
 	_, err = config.FromLookup(env{"TSA_TIMEOUT": "x", "TRANSIT_RETRIES": "y", "AUGMENTER_URL": " "}.lookup)
 	if err == nil || !strings.Contains(err.Error(), "TSA_TIMEOUT") || !strings.Contains(err.Error(), "TRANSIT_RETRIES") || !strings.Contains(err.Error(), "AUGMENTER_URL") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// The unserved constructors the end-to-end stack uses: URLs carry the public
+// base, the handlers answer, and a token from the TSA verifies.
+func TestSealtest_Unserved(t *testing.T) {
+	t.Parallel()
+	ca := sealtest.NewCAAt(t, "http://pki.example:8081/")
+	if ca.RevocationURL != "http://pki.example:8081" {
+		t.Fatal(ca.RevocationURL)
+	}
+	if len(ca.Root.Cert.IssuingCertificateURL) != 0 && !strings.HasPrefix(ca.TSAIntermediate.Cert.OCSPServer[0], "http://pki.example:8081/") {
+		t.Fatal("AIA does not use the public URL")
+	}
+	rec := httptest.NewRecorder()
+	ca.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ocsp/root", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("before NewRevocation: %d", rec.Code)
+	}
+	sealtest.NewRevocation(t, ca)
+	rec = httptest.NewRecorder()
+	ca.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ca/root.cer", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("after NewRevocation: %d", rec.Code)
+	}
+	srv := sealtest.NewTSAUnserved(t, ca)
+	hs := httptest.NewServer(srv.Handler())
+	t.Cleanup(hs.Close)
+	c, err := tsa.New(tsa.Config{URL: hs.URL, Bundle: ca.TSABundle, PolicyOID: srv.Policy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.Stamp(context.Background(), []byte("sig")); err != nil {
+		t.Fatal(err)
 	}
 }

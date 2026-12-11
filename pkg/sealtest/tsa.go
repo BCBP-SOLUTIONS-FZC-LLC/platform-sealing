@@ -68,6 +68,19 @@ func NewTSA(t testing.TB, ca *CA) *TSA {
 	return f
 }
 
+// NewTSAUnserved builds a TSA that does not listen: the caller serves Handler.
+// The foreign chain used by the untrusted-chain fault hangs off a second CA that
+// is not served either.
+func NewTSAUnserved(t testing.TB, ca *CA) *TSA {
+	t.Helper()
+	other := NewCAAt(t, ca.RevocationURL)
+	return &TSA{Policy: DefaultTSAPolicy, CA: ca, Leaf: ca.IssueTSALeaf(t, LeafOptions{}),
+		foreign: other.IssueTSALeaf(t, LeafOptions{}), foreignInter: other.TSAIntermediate.Cert}
+}
+
+// Handler serves RFC 3161 requests at any path.
+func (f *TSA) Handler() http.Handler { return http.HandlerFunc(f.serve) }
+
 // SetFaults replaces the fault switches.
 func (f *TSA) SetFaults(x TSAFaults) { f.mu.Lock(); f.faults = x; f.mu.Unlock() }
 

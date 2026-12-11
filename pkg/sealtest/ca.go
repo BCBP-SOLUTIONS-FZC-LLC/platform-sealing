@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -71,22 +72,43 @@ func NewCA(t testing.TB) *CA {
 	ca := &CA{}
 	// The revocation endpoint exists before any certificate, so its URL can go
 	// into every AIA and CDP extension. NewRevocation fills in the handler.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if h, ok := ca.handler.Load().(http.Handler); ok {
-			h.ServeHTTP(w, r)
-			return
-		}
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
+	srv := httptest.NewServer(http.HandlerFunc(ca.serve))
 	t.Cleanup(srv.Close)
-	ca.RevocationURL = srv.URL
-	ca.Root = mustCert(t, "Test Platform Root", nil, true, LeafOptions{}, nil, nil, certURLs{})
-	rootURLs := certURLs{ocsp: srv.URL + "/ocsp/root", issuer: srv.URL + "/ca/root.cer", crl: srv.URL + "/crl/root.crl"}
-	ca.TSAIntermediate = mustCert(t, "Test TSA Intermediate", ca.Root, true, LeafOptions{}, nil, nil, rootURLs)
-	ca.SealingIntermediate = mustCert(t, "Test Sealing Intermediate", ca.Root, true, LeafOptions{}, nil, nil, rootURLs)
-	ca.TSABundle = mustBundle(t, ca.Root, ca.TSAIntermediate)
-	ca.SigningBundle = mustBundle(t, ca.Root, ca.SealingIntermediate)
+	ca.build(t, srv.URL)
 	return ca
+}
+
+// NewCAAt builds the test PKI for a process that serves it itself (the
+// end-to-end compose stack): no listener is opened, every AIA and CDP URL starts
+// with publicURL, and Handler is what the caller serves there.
+func NewCAAt(t testing.TB, publicURL string) *CA {
+	t.Helper()
+	ca := &CA{}
+	ca.build(t, strings.TrimRight(publicURL, "/"))
+	return ca
+}
+
+// Handler serves the revocation endpoints of NewRevocation (503 until it is
+// called) at the paths /ocsp/, /crl/ and /ca/ under RevocationURL.
+func (c *CA) Handler() http.Handler { return http.HandlerFunc(c.serve) }
+
+func (c *CA) serve(w http.ResponseWriter, r *http.Request) {
+	if h, ok := c.handler.Load().(http.Handler); ok {
+		h.ServeHTTP(w, r)
+		return
+	}
+	w.WriteHeader(http.StatusServiceUnavailable)
+}
+
+func (c *CA) build(t testing.TB, base string) {
+	t.Helper()
+	c.RevocationURL = base
+	c.Root = mustCert(t, "Test Platform Root", nil, true, LeafOptions{}, nil, nil, certURLs{})
+	rootURLs := certURLs{ocsp: base + "/ocsp/root", issuer: base + "/ca/root.cer", crl: base + "/crl/root.crl"}
+	c.TSAIntermediate = mustCert(t, "Test TSA Intermediate", c.Root, true, LeafOptions{}, nil, nil, rootURLs)
+	c.SealingIntermediate = mustCert(t, "Test Sealing Intermediate", c.Root, true, LeafOptions{}, nil, nil, rootURLs)
+	c.TSABundle = mustBundle(t, c.Root, c.TSAIntermediate)
+	c.SigningBundle = mustBundle(t, c.Root, c.SealingIntermediate)
 }
 
 // IssueTSALeaf issues a TSA signing certificate under the TSA intermediate.
