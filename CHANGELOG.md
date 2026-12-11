@@ -1,32 +1,59 @@
 # Changelog
 
-All notable changes. Format: Keep a Changelog; SemVer (see VERSIONING.md).
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (see [VERSIONING.md](./VERSIONING.md)).
 
 ## [Unreleased]
 
+> **Versioning:** the first release will be `v0.1.0`, a `v0` minor in which the Go API may still change. The sealed formats (canonical bytes, `Seal` and `Anchor` JSON, the PAdES profile, the mark geometry, the `Contact` canonicalisation) are frozen from that release. **Nothing is tagged yet**: move these entries into a `## [0.1.0] - YYYY-MM-DD` section when a maintainer tags it (`release.yml` refuses a tag without one).
+
 ### Added
 
-- Repository skeleton: module layout, Makefile gates, lint and arch-lint rules, CI (LLD §3, §13.2).
-- `pkg/seal`: `RecordSealer.Record`, `Verifier.Verify` and `VerifyAnchor`, RFC 8785 canonical form, `Seal` and `Anchor` JSON forms (LLD §4, §8.1, §8.4).
-- `pkg/pades`: `Verifier.VerifyPDF` with the strict revision checker, CMS check and long-term rules; supports signed revisions with cross-reference and object streams (LLD §5.5, §7.5.3, §7.5.4, §8.6).
-- `pkg/augment`: HTTP client for the augmentation service (LLD §5.6a).
-- `pkg/trust`, `pkg/sealerr`.
-- `pkg/sealtest`: test CA, TSA, OpenBao transit over TLS, OCSP/CRL, PDF generator, test-only augmenter (LLD §5.8).
-- Metrics, spans and `sealing.InitMetrics` (LLD §11); `make metrics-lint` and the generated `docs/observability/metric-registry.md`.
-- `FuzzOpenPDF`, `FuzzParseToken` and `make fuzz-smoke`.
-- Fixtures from stock EU DSS 6.5.1 for classic and object-stream inputs (SL-R-1, closed).
-- `pkg/transit` (OpenBao transit client, chain checks, `CryptoSigner`, `NewArchiveKeySource`) and `pkg/tsa` (RFC 3161 client, §7.3 rules 1 to 4), extracted from the Tender Service (LLD §5.3, §5.6, §6.3, §7).
-- `pades.PDFSealer.SealPDF`: pdfsign wrapper, key-version pin, timestamp re-verification, §7.5.4 acceptance of the augmenter's output (LLD §8.2).
-- `sealing.Probe`, `pkg/config.FromEnv` and `FromLookup` (LLD §5.9, §12).
-- Integration suite against an OpenBao container (`-tags=integration`) and an end-to-end suite with the real augmenter and the Sigstore timestamp authority in `docker-compose.yaml` (`make test-e2e`).
+- **Repository skeleton:** module layout, Makefile gates, lint and arch-lint rules, CI (LLD §3, §13.2).
+- **`pkg/seal`:** `RecordSealer.Record`, `Verifier.Verify` and `VerifyAnchor`, RFC 8785 canonical form, `Seal` and `Anchor` JSON forms (LLD §4, §8.1, §8.4).
+- **`pkg/pades`:** `Verifier.VerifyPDF` with the strict revision checker, CMS check and long-term rules; supports signed revisions with cross-reference and object streams (LLD §5.5, §7.5.3, §7.5.4, §8.6).
+- **`pades.PDFSealer.SealPDF`:** pdfsign wrapper, key-version pin, timestamp re-verification, §7.5.4 acceptance of the augmenter's output (LLD §8.2).
+- **`pkg/transit`** (OpenBao transit client, chain checks, `CryptoSigner`, `NewArchiveKeySource`) and **`pkg/tsa`** (RFC 3161 client, §7.3 rules 1 to 4), extracted from the Tender Service (LLD §5.3, §5.6, §6.3, §7).
+- **`pkg/augment`:** HTTP client for the augmentation service (LLD §5.6a).
+- **`pkg/trust`, `pkg/sealerr`:** trust bundles; error kinds, `VerifyError` and bounded `Reason*` constants.
+- **`pkg/config`, `pkg/sealing`:** `config.FromEnv` and `FromLookup`; `sealing.InitMetrics` and `sealing.Probe` (LLD §5.9, §11, §12).
+- **`pkg/sealtest`:** test CA, TSA, OpenBao transit over TLS, OCSP/CRL, PDF generator, test-only augmenter (LLD §5.8).
+- **Metrics and spans:** `platform_sealing_*` collectors built from the central registry (platform-gincommon v2.10.1); spans go through `gincommon.StartSpan` as client spans and carry `outcome` and `key_version` (`gincommon.SetSpanAttribute`). `make metrics-lint` and the generated `docs/observability/metric-registry.md`.
+- **Hardening (delta #56):** `WithMaxConcurrentSeals` (default 8, `SEALING_MAX_CONCURRENT_SEALS`); early refusal of a PDF the augmenter cannot take (`AUGMENTER_MAX_PDF_BYTES`); the library version in the metrics label comes from build info.
+- **Tests:** `FuzzOpenPDF`, `FuzzParseToken` and `make fuzz-smoke`; fixtures from stock EU DSS 6.5.1 for classic and object-stream inputs (SL-R-1, closed); an integration suite against an OpenBao container (`-tags=integration`); an end-to-end suite with the real augmenter and the Sigstore timestamp authority in `docker-compose.yaml` (`make test-e2e`); `test/e2e/mkbt`, a tool that makes a B-T PDF under a running PKI.
+- **Byte-compat fixtures** frozen at v0.1.0: canonical vectors, `Seal` and `Anchor` JSON, signed revision of the sealed Tender sample PDFs (LLD §14.3 item 2, SL-P5; delta #54).
+- **Build and CI:** a Makefile in the layout of the IAM services (`help`, `ci`, `race`, `cover`, `build`, `godoc`, `e2e-clean`); pre-commit and pre-push git hooks; a pipeline in the layout of platform-gincommon (reusable `validate-test` and `validate-quality`, `release`, `changelog-check`, PR summary, templates, `CODEOWNERS`) and a manual E2E workflow.
+- **Docs:** `ARCHITECTURE.md`, `README.md`, `CONTRIBUTING.md`, `VERSIONING.md`, `SECURITY.md` and this file in the layout of platform-gincommon's; four more diagrams under `docs/architecture/mermaid`.
 
-- Byte-compat fixtures frozen at v0.1.0: canonical vectors, `Seal` and `Anchor` JSON, signed revision of the sealed Tender sample PDFs (LLD §14.3 item 2, SL-P5).
+### Changed
 
-- Spans go through `gincommon.StartSpan` as client spans and carry `outcome` and `key_version` (`gincommon.SetSpanAttribute`); metrics are built from the central registry (platform-gincommon v2.10.1).
+- **Go baseline `go 1.27.0`** (toolchain `go1.27.5`): forced by `digitorus/pdfsign` v1.0.0 and `pkcs7` (delta #49). Platform modules still on Go 1.26 must move before they import this library.
+- **Metric `outcome` is `success` or `error`**, matching the registry's enum (the registry's `failure` is unused; delta #55).
+- **Timestamp trust bundle:** `TSA_TRUST_BUNDLE_ROOTS_FILE` and `TSA_TRUST_BUNDLE_INTERMEDIATES_FILE` replace the single-file `TSA_TRUST_BUNDLE_FILE`, which is deprecated and reported in `Settings.Warnings`.
 
-- Hardening (delta #56): sealing-leaf key-usage and CA check; `WithMaxConcurrentSeals` (default 8, `SEALING_MAX_CONCURRENT_SEALS`); early refusal of a PDF the augmenter cannot take (`AUGMENTER_MAX_PDF_BYTES`); HTTP 429 retried; bounded chain cache; library version from build info.
+### Fixed
+
+- **HTTP 429 is retried like a 5xx** in the transit client, the TSA adapter and the augment adapter, instead of failing at once (delta #56).
+- **The transit certificate-chain cache is bounded** (4096 entries; expired leaves are evicted first, then least recently used) instead of growing with every tenant and key version.
+- **The byte-compat golden for object-stream PDFs no longer flakes:** the xref-stream data varies per run and is masked (delta #54).
+
+### Security
+
+- **The sealing leaf is checked as an end-entity signing certificate:** `verify.CheckSealingLeaf` rejects a CA, and a key usage without `digitalSignature` or `contentCommitment`. It runs at seal time (`transit` chain loading, `pades` chain check) and in `CheckSignerChain` and the long-term check at verify time (delta #56).
+- **A bulkhead bounds concurrent `SealPDF` calls**, and an oversized PDF is refused before it reaches the augmenter, so one tenant or one slow peer cannot exhaust the process or the augmenter.
 
 ### Not yet
 
 - Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).
 - Governance ratification of the `platform_sealing_*` metrics (delta #35, status `proposed` in the central registry).
+
+<!--
+  Link references. No version is tagged yet, so [Unreleased] points at the
+  commit history. When v0.1.0 is tagged, add:
+    [0.1.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/releases/tag/v0.1.0
+  and point [Unreleased] at compare/v0.1.0...HEAD.
+-->
+
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/commits/main
