@@ -132,7 +132,7 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 - `v0.1.0` is in development and **not tagged**; the user has not asked to tag it. Phase 0 is done. Phase 1 (adoption) waits on the Tender Service.
 - Implemented: record seal and verify, anchor, `SealPDF` and `VerifyPDF`, transit, TSA and augment clients, `sealtest`, `config.FromEnv`, `Probe`, metrics and spans through platform-gincommon v2.10.1, byte-compat fixtures, the OpenBao integration suite and the e2e suite (11 tests, all passing against the real augmenter), the production-readiness hardening (delta #56).
 - Not yet: golden fixtures from Tender's own output (delta #50, extraction validation before Tender adopts); an SL-R-1 repeat on real Tender output; Kubernetes-auth against a real cluster; an OpenBao PKI as the real PKI; ratification of the `platform_sealing_*` metrics (governance); the #31 CRL rule.
-- The pipeline, hooks, Makefile and docs follow platform-gincommon's layout. The pipeline has not run on GitHub yet; `GO_PRIVATE_TOKEN` may lack read access to the augmenter repository for the E2E workflow.
+- The pipeline, hooks, Makefile and docs follow platform-gincommon's layout. The pipeline has run on PR #1 (`chore/pipeline-docs-and-hardening`) and all jobs pass: test with the 98% gate, fuzz smoke, quality, Trivy and the consumer smoke test. The manual E2E workflow has not run on GitHub; `GO_PRIVATE_TOKEN` may lack read access to the augmenter repository for it. PR #1 is not merged.
 
 ## Key Design Decisions
 
