@@ -1,0 +1,82 @@
+graph LR
+    sealing(["pkg/sealing"])
+    config(["pkg/config"])
+    pades(["pkg/pades"])
+    seal(["pkg/seal"])
+    transit(["pkg/transit"])
+    tsa(["pkg/tsa"])
+    augment(["pkg/augment"])
+    trust(["pkg/trust"])
+    sealerr(["pkg/sealerr"])
+    sealtest(["pkg/sealtest"])
+
+    ad_transit(["adapter/transit"])
+    ad_tsa(["adapter/tsa"])
+    ad_augment(["adapter/augment"])
+    ad_pdf(["adapter/pdf"])
+    ad_metrics(["adapter/metrics"])
+    obsregistry(["internal/obsregistry"])
+
+    verify(["core/verify"])
+    canonical(["core/canonical"])
+    digest(["core/digest"])
+
+    config      --> transit
+    config      --> tsa
+    config      --> augment
+    config      --> pades
+    config      --> seal
+    config      --> trust
+    config      --> sealerr
+    sealtest    --> seal
+    sealtest    --> pades
+    sealtest    --> transit
+    sealtest    --> tsa
+    sealtest    --> trust
+
+    sealing     --> ad_metrics
+    sealing     --> obsregistry
+    sealing     --> transit
+    sealing     --> tsa
+    sealing     --> sealerr
+    pades       --> seal
+    pades       --> ad_pdf
+    pades       --> ad_transit
+    pades       --> ad_metrics
+    pades       --> verify
+    pades       --> trust
+    pades       --> sealerr
+    seal        --> verify
+    seal        --> ad_metrics
+    seal        --> trust
+    seal        --> sealerr
+    transit     --> seal
+    transit     --> ad_transit
+    transit     --> trust
+    transit     --> sealerr
+    tsa         --> seal
+    tsa         --> ad_tsa
+    tsa         --> verify
+    tsa         --> ad_metrics
+    tsa         --> trust
+    tsa         --> sealerr
+    augment     --> ad_augment
+    augment     --> sealerr
+    trust       --> sealerr
+
+    ad_transit  --> verify
+    ad_transit  --> ad_metrics
+    ad_transit  --> trust
+    ad_tsa      --> verify
+    ad_tsa      --> ad_metrics
+    ad_tsa      --> trust
+    ad_augment  --> ad_metrics
+    ad_augment  --> trust
+    ad_pdf      --> verify
+    ad_pdf      --> ad_metrics
+    ad_pdf      --> trust
+    ad_metrics  --> obsregistry
+    ad_metrics  --> sealerr
+
+    verify      --> canonical
+    verify      --> digest

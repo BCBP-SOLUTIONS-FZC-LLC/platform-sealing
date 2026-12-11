@@ -1,0 +1,46 @@
+graph LR
+    subgraph svc["Adopting service (your code)"]
+        main["main.go"]
+        store["store the Seal / sealed PDF<br/>in the service's own transaction"]
+        verifyapi["verify endpoint / audit job"]
+    end
+
+    subgraph lib["platform-sealing  -  pkg/ only"]
+        cfg["config.FromEnv()<br/>Settings: Transit · TSA · Augment · Pades · Verify · Warnings"]
+        init["sealing.InitMetrics()<br/>after gincommon.ObservabilityMiddlewares"]
+        probe["sealing.Probe(ctx, targets)<br/>readiness: key service, TSA, augmenter"]
+        tc["transit.New(cfg)<br/>Signer + ChainSource"]
+        gc["tsa.New(cfg)<br/>Stamper + Anchor"]
+        ac["augment.New(cfg)"]
+        rs["seal.NewRecordSealer(signer, stamper)<br/>Record(ctx, tenant, value)"]
+        ps["pades.New(signer, chains, augmenter, cfg)<br/>SealPDF(ctx, tenant, PDFSeal)"]
+        sv["seal.NewVerifier / pades.NewVerifier<br/>Verify · VerifyAnchor · VerifyPDF (offline)"]
+        arch["transit.NewArchiveKeySource(fs)<br/>public keys for offline verification"]
+    end
+
+    subgraph ext["Outside the process"]
+        bao["OpenBao transit + KV v2"]
+        tsa["Timestamp service (RFC 3161)"]
+        aug["platform-pades-augmenter (EU DSS)"]
+    end
+
+    main --> cfg
+    cfg --> tc
+    cfg --> gc
+    cfg --> ac
+    main --> init
+    tc --> rs
+    gc --> rs
+    tc --> ps
+    ac --> ps
+    rs -->|"Seal"| store
+    ps -->|"PDFSealed"| store
+    verifyapi --> sv
+    arch --> sv
+    tc --> bao
+    gc --> tsa
+    ac --> aug
+    probe --> bao
+    probe --> tsa
+    probe --> aug
+    main --> probe
