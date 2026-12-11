@@ -357,3 +357,31 @@ func TestTSA_RejectsUntrustedChain(t *testing.T) {
 	t.Parallel()
 	tsaRefuses(t, sealtest.TSAFaults{UntrustedChain: true}, sealerr.ReasonTimestampUntrusted)
 }
+
+// Some servers (Sigstore's timestamp-authority) answer a granted request with
+// 201 Created. The reply is validated like any other.
+func TestTSA_AcceptsCreated(t *testing.T) {
+	t.Parallel()
+	ca := sealtest.NewCA(t)
+	srv := sealtest.NewTSA(t, ca)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		resp, err := http.Post(srv.URL, r.Header.Get("Content-Type"), bytes.NewReader(body)) //nolint:noctx,gosec // local test server
+		if err != nil {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(proxy.Close)
+	c, err := tsa.New(tsa.Config{URL: proxy.URL, Bundle: ca.TSABundle, PolicyOID: srv.Policy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.Stamp(context.Background(), []byte("sig")); err != nil {
+		t.Fatalf("201: %v", err)
+	}
+}

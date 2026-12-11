@@ -1,6 +1,6 @@
 # End-to-end suite
 
-`make test-e2e` builds `pkisrv`, starts `docker-compose.yaml` (repository root) (OpenBao, the real
+`make test-e2e` builds `pkisrv`, starts `docker-compose.yaml` (repository root) (OpenBao, the Sigstore TSA, the real
 `platform-pades-augmenter` image, and the test PKI/TSA) and runs
 `TestE2E_*` against it with `-tags=e2e`.
 

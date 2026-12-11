@@ -1,8 +1,9 @@
 // Command pkisrv is the test PKI of the end-to-end stack (LLD §14.2): the
-// sealtest CA, its OCSP and CRL endpoints and a fake RFC 3161 TSA, served on one
-// port. It stands in for Platform's PKI and TSA, which do not exist as services
-// yet. It writes the trust files the augmenter reads, then listens. Test use
-// only: it issues certificates to anyone who asks.
+// sealtest CA with its OCSP and CRL endpoints, and the issuer of sealing
+// certificates. It stands in for Platform's PKI, which is not a service yet. It
+// writes the trust files the augmenter reads and the signing key and chain of
+// the timestamp authority (the Sigstore server of the stack runs with them),
+// then listens. Test use only: it issues certificates to anyone who asks.
 package main
 
 import (
@@ -33,6 +34,9 @@ func (tb) Fatalf(f string, args ...any) { panic(fmt.Sprintf(f, args...)) }
 func (tb) Errorf(f string, args ...any) { fmt.Fprintf(os.Stderr, f+"\n", args...) }
 func (tb) Logf(f string, args ...any)   { fmt.Fprintf(os.Stderr, f+"\n", args...) }
 
+// sigstorePolicy is the policy OID of Sigstore timestamp-authority v1.2.8.
+const sigstorePolicy = "1.3.6.1.4.1.57264.2"
+
 func main() {
 	dir, public, listen := os.Getenv("PKI_DIR"), os.Getenv("PKI_PUBLIC_URL"), os.Getenv("PKI_LISTEN")
 	if dir == "" || public == "" || listen == "" {
@@ -42,7 +46,7 @@ func main() {
 	t := tb{}
 	ca := sealtest.NewCAAt(t, public)
 	rev := sealtest.NewRevocation(t, ca)
-	tsa := sealtest.NewTSAUnserved(t, ca)
+	tsaLeaf := ca.IssueTSALeaf(t, sealtest.LeafOptions{CommonName: "Test TSA"})
 
 	write := func(name string, certs ...*sealtest.Cert) {
 		var b []byte
@@ -57,7 +61,19 @@ func main() {
 	write("tsa-intermediate.pem", ca.TSAIntermediate)
 	write("sealing-intermediate.pem", ca.SealingIntermediate)
 	write("intermediates.pem", ca.TSAIntermediate, ca.SealingIntermediate)
-	if err := os.WriteFile(filepath.Join(dir, "policy"), []byte(tsa.Policy), 0o644); err != nil { //nolint:gosec // test file
+	// The Sigstore timestamp server answers every request with its own policy
+	// OID, whatever the request asks for: the stack's TSA_POLICY_OID is that one.
+	if err := os.WriteFile(filepath.Join(dir, "policy"), []byte(sigstorePolicy), 0o644); err != nil { //nolint:gosec // test file
+		panic(err)
+	}
+	// The timestamp authority's key and chain (leaf, intermediate, root), read
+	// by the Sigstore timestamp server through its file signer.
+	write("tsa-chain.pem", tsaLeaf, ca.TSAIntermediate, ca.Root)
+	keyDER, err := x509.MarshalPKCS8PrivateKey(tsaLeaf.Key)
+	if err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tsa-key.pem"), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o644); err != nil { //nolint:gosec // throwaway test key read by another container
 		panic(err)
 	}
 
@@ -65,7 +81,6 @@ func main() {
 	issued := map[string]*sealtest.Cert{}
 
 	mux := http.NewServeMux()
-	mux.Handle("/tsa", tsa.Handler())
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	// POST /issue/sealing with a PEM public key: the sealing certificate chain, leaf first.
 	mux.HandleFunc("/issue/sealing", func(w http.ResponseWriter, r *http.Request) {

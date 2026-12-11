@@ -105,7 +105,8 @@ func (c *CA) build(t testing.TB, base string) {
 	c.RevocationURL = base
 	c.Root = mustCert(t, "Test Platform Root", nil, true, LeafOptions{}, nil, nil, certURLs{})
 	rootURLs := certURLs{ocsp: base + "/ocsp/root", issuer: base + "/ca/root.cer", crl: base + "/crl/root.crl"}
-	c.TSAIntermediate = mustCert(t, "Test TSA Intermediate", c.Root, true, LeafOptions{}, nil, nil, rootURLs)
+	// A TSA CA that carries the timeStamping EKU, as Sigstore's timestamp authority requires of the CAs above its leaf.
+	c.TSAIntermediate = mustCert(t, "Test TSA Intermediate", c.Root, true, LeafOptions{}, nil, tsaEKU(t, EKUNonCritical), rootURLs)
 	c.SealingIntermediate = mustCert(t, "Test Sealing Intermediate", c.Root, true, LeafOptions{}, nil, nil, rootURLs)
 	c.TSABundle = mustBundle(t, c.Root, c.TSAIntermediate)
 	c.SigningBundle = mustBundle(t, c.Root, c.SealingIntermediate)

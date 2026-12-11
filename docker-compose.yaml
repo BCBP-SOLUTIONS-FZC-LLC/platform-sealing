@@ -1,7 +1,8 @@
 # End-to-end stack for platform-sealing (LLD §14.2). Real OpenBao (transit and
 # KV) and the real platform-pades-augmenter (EU DSS 6.5.1); a test PKI and TSA
-# (sealtest, served by pkisrv) stand in for Platform's PKI and TSA, which are
-# not services yet. Run through `make test-e2e`, which builds pkisrv, creates
+# (sealtest, served by pkisrv) stands in for Platform's PKI, which is not a
+# service yet. The timestamp authority is the Sigstore timestamp-authority
+# server, signing with a key and chain that pkisrv issues from that PKI. Run through `make test-e2e`, which builds pkisrv, creates
 # ${E2E_DIR} and brings the stack up and down.
 name: ${E2E_PROJECT:-sealing-e2e}
 
@@ -23,6 +24,27 @@ services:
       interval: 1s
       timeout: 2s
       retries: 30
+
+  tsa:
+    # RFC 3161 timestamp authority (Sigstore timestamp-authority), file signer:
+    # the key and chain come from pkisrv, so the certificates carry the OCSP
+    # address the augmenter needs, and the chain is the Platform test root.
+    image: ${TSA_IMAGE:-ghcr.io/sigstore/timestamp-server:v1.2.8@sha256:0b9658f9f4f6f6310363c32713fdf1738767ceb870c4385b07726281c281b365}
+    depends_on:
+      pki:
+        condition: service_healthy
+    command:
+      - serve
+      - --host=0.0.0.0
+      - --port=3000
+      - --timestamp-signer=file
+      - --file-signer-key-path=/e2e/pki/tsa-key.pem
+      - --certificate-chain-path=/e2e/pki/tsa-chain.pem
+      - --include-chain-in-response
+    volumes:
+      - ${E2E_DIR}:/e2e:ro
+    ports:
+      - "127.0.0.1::3000"
 
   openbao:
     image: ${OPENBAO_IMAGE:-openbao/openbao:2.7.3}

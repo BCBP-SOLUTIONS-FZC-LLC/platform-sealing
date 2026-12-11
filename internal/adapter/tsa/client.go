@@ -157,7 +157,7 @@ func (c *Client) once(ctx context.Context, query []byte) (reply []byte, retry bo
 	switch {
 	case resp.StatusCode >= 500:
 		return nil, true, unavailable(sealerr.ReasonTimestampUnreachable, fmt.Errorf("tsa: HTTP %d", resp.StatusCode))
-	case resp.StatusCode != http.StatusOK:
+	case resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated: // Sigstore's server answers 201
 		return nil, false, unavailable(sealerr.ReasonTimestampRefused, fmt.Errorf("tsa: HTTP %d", resp.StatusCode))
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxReply+1))

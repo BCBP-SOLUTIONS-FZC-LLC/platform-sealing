@@ -1,8 +1,8 @@
 //go:build e2e
 
 // Package e2e runs the library against the compose stack of docker-compose.yaml at the repository root: a real
-// OpenBao, the real platform-pades-augmenter (EU DSS) and the test PKI and TSA
-// (LLD §14.2). It is started and stopped by TestMain.
+// OpenBao, the real platform-pades-augmenter (EU DSS) and the Sigstore timestamp
+// authority and the test PKI (LLD §14.2). It is started and stopped by TestMain.
 package e2e
 
 import (
@@ -47,10 +47,10 @@ const (
 )
 
 var (
-	workDir, project             string
-	baoURL, pkiURL, augURL, augM string
-	skipReason                   string
-	stack                        *lib
+	workDir, project                     string
+	baoURL, pkiURL, tsaURL, augURL, augM string
+	skipReason                           string
+	stack                                *lib
 )
 
 type lib struct {
@@ -142,7 +142,7 @@ func up() error {
 	if out, err := compose("up", "-d", "--wait", "--wait-timeout", "120", "pki", "openbao"); err != nil {
 		return fmt.Errorf("compose up: %w: %s", err, out)
 	}
-	if out, err := compose("up", "-d", "augmenter"); err != nil {
+	if out, err := compose("up", "-d", "augmenter", "tsa"); err != nil {
 		return fmt.Errorf("compose up augmenter: %w: %s", err, out)
 	}
 	for _, p := range []struct {
@@ -150,7 +150,7 @@ func up() error {
 		service string
 		port    int
 		scheme  string
-	}{{&baoURL, "openbao", 8200, "http://"}, {&pkiURL, "pki", 8081, "http://"}, {&augURL, "augmenter", 8080, "http://"}, {&augM, "augmenter", 9090, "http://"}} {
+	}{{&baoURL, "openbao", 8200, "http://"}, {&pkiURL, "pki", 8081, "http://"}, {&tsaURL, "tsa", 3000, "http://"}, {&augURL, "augmenter", 8080, "http://"}, {&augM, "augmenter", 9090, "http://"}} {
 		hp, err := hostPort(p.service, p.port)
 		if err != nil {
 			return err
@@ -217,7 +217,7 @@ func newLib() (*lib, error) {
 	if err != nil {
 		return nil, err
 	}
-	stamp, err := tsa.New(tsa.Config{URL: pkiURL + "/tsa", Bundle: tsaBundle, PolicyOID: string(oid), Timeout: 3 * time.Second})
+	stamp, err := tsa.New(tsa.Config{URL: tsaURL + "/api/v1/timestamp", Bundle: tsaBundle, PolicyOID: string(oid), Timeout: 3 * time.Second})
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +225,7 @@ func newLib() (*lib, error) {
 	if err != nil {
 		return nil, err
 	}
-	pdf, err := pades.New(keys, keys, ac, pades.Config{TSAURL: pkiURL + "/tsa", TSAPolicyOID: string(oid), TSABundle: tsaBundle, SigningBundle: signing})
+	pdf, err := pades.New(keys, keys, ac, pades.Config{TSAURL: tsaURL + "/api/v1/timestamp", TSAPolicyOID: string(oid), TSABundle: tsaBundle, SigningBundle: signing})
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +506,7 @@ func TestE2E_Outages(t *testing.T) {
 		t.Fatalf("after the augmenter returns: %v", err)
 	}
 
-	pause(t, "pki") // the TSA is on the pki service
+	pause(t, "tsa")
 	got, err = sealPDF(t, tn)
 	if got.PDF != nil || !errors.Is(err, sealerr.ErrTimestampUnavailable) {
 		t.Fatalf("TSA outage: %v", err)
@@ -514,7 +514,7 @@ func TestE2E_Outages(t *testing.T) {
 	if err := sealing.Probe(context.Background(), sealing.ProbeTargets{TSA: stack.stamp}); !errors.Is(err, sealerr.ErrTimestampUnavailable) {
 		t.Fatalf("probe during a TSA outage: %v", err)
 	}
-	unpause(t, "pki")
+	unpause(t, "tsa")
 
 	pause(t, "openbao")
 	got, err = sealPDF(t, tn)
@@ -558,7 +558,7 @@ func TestE2E_OfflineVerification(t *testing.T) {
 	signing, _ := trust.LoadBundle(filepath.Join(pki, "root.pem"), filepath.Join(pki, "sealing-intermediate.pem"))
 	trustTSA := map[seal.TSAProfile]seal.TSATrust{seal.TSAPlatform: {Bundle: tsaBundle, PolicyOIDs: []string{stack.tsaOID}}}
 
-	for _, s := range []string{"openbao", "augmenter", "pki"} {
+	for _, s := range []string{"openbao", "augmenter", "pki", "tsa"} {
 		pause(t, s)
 	}
 	pv, err := pades.NewVerifier(archive, pades.VerifyOptions{TSA: trustTSA, SigningBundle: signing})
