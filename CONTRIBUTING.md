@@ -147,7 +147,7 @@ Never log or commit secrets, signatures, tokens or PDF bytes of real documents; 
 
 ## Cutting a release
 
-See **[VERSIONING.md § Release process](./VERSIONING.md#release-process-lld-132)** for the full rules. A maintainer tags; tags are never created by automation or by a contributor's tooling. Short version:
+See **[VERSIONING.md § Maintainer release process](./VERSIONING.md#maintainer-release-process-lld-132)** for the full rules. A maintainer tags; tags are never created by automation or by a contributor's tooling. Short version:
 
 1. All gates pass: `make tidy mod-verify toolchain-check fmt-check vet lint arch-lint docs-check metrics-lint test-ci vuln-check fuzz-smoke`, and the manual **E2E** workflow passes on the same commit.
 2. Move `[Unreleased]` items to a new `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md`, and fold `docs/lld-delta.md` into the LLD.
