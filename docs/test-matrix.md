@@ -1,6 +1,6 @@
 # Test matrix: invariants and canonical tests
 
-Audit of LLD §9 (SL-INV-1 to 13) and §14.5 against the tests in `test/`. "Gated" means the test needs a component that is not built yet, because it waits on the Tender Service (golden fixtures, SL-P5): now only the golden fixtures and the real-output SL-R-1 repeat. The `transit` and `tsa` clients, the `pdfsign` wrapper and `pades.PDFSealer` are built.
+Audit of LLD §9 (SL-INV-1 to 13) and §14.5 against the tests in `test/`. "Gated" means the test needs a component that is not built yet, because it waits on the Tender Service (golden fixtures, SL-P5): now only the golden fixtures and the real-output SL-R-1 repeat, which run before Tender adopts the library (delta #50). The `transit` and `tsa` clients, the `pdfsign` wrapper and `pades.PDFSealer` are built.
 
 ## Invariants
 
