@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -111,6 +112,46 @@ func TestTransit_ArchiveKeySource(t *testing.T) {
 	}
 }
 
+// Delta #58: a probe is a real timestamp request, so repeated calls within the
+// TTL share one, and a caller cannot spend the TSA's quota through a public
+// readiness endpoint.
+func TestProbe_TSAResultIsReused(t *testing.T) {
+	t.Parallel()
+	ca := sealtest.NewCA(t)
+	srv := sealtest.NewTSA(t, ca)
+	targets := sealing.ProbeTargets{TSA: newTSAClient(t, srv, ca), TSACacheTTL: time.Hour}
+	ctx := context.Background()
+
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := sealing.Probe(ctx, targets); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := srv.Requests(); n != 1 {
+		t.Fatalf("20 concurrent probes made %d TSA requests, want 1", n)
+	}
+
+	// A failure is reused too; a cancelled call is not remembered.
+	srv.SetFaults(sealtest.TSAFaults{WrongNonce: true})
+	if err := sealing.Probe(ctx, targets); err != nil {
+		t.Fatalf("the cached success should hide a fault for the TTL: %v", err)
+	}
+	fresh := sealing.ProbeTargets{TSA: newTSAClient(t, srv, ca), TSACacheTTL: time.Hour}
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	_ = sealing.Probe(cctx, fresh)
+	srv.SetFaults(sealtest.TSAFaults{})
+	if err := sealing.Probe(ctx, fresh); err != nil {
+		t.Fatalf("a cancelled probe must not be cached: %v", err)
+	}
+}
+
 // LLD §5.9, §20.1: Probe checks each dependency and reports each failure.
 func TestProbe(t *testing.T) {
 	t.Parallel()
@@ -121,7 +162,7 @@ func TestProbe(t *testing.T) {
 	keys := newTransit(t, bao, ca)
 	stamper := newTSAClient(t, srv, ca)
 	ctx := context.Background()
-	all := sealing.ProbeTargets{Transit: keys, ProbeTenant: tenantT, TSA: stamper}
+	all := sealing.ProbeTargets{Transit: keys, ProbeTenant: tenantT, TSA: stamper, TSACacheTTL: -1}
 
 	if err := sealing.Probe(ctx, all); err != nil {
 		t.Fatal(err)
@@ -142,7 +183,7 @@ func TestProbe(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	bao.SetFaults(sealtest.TransitFaults{})
-	if err := sealing.Probe(ctx, sealing.ProbeTargets{TSA: stamper}); !errors.Is(err, sealerr.ErrTimestampUnavailable) {
+	if err := sealing.Probe(ctx, sealing.ProbeTargets{TSA: stamper, TSACacheTTL: -1}); !errors.Is(err, sealerr.ErrTimestampUnavailable) {
 		t.Fatalf("tsa only: %v", err)
 	}
 	srv.SetFaults(sealtest.TSAFaults{})
