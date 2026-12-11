@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-> **Versioning:** the first release will be `v0.1.0`, a `v0` minor in which the Go API may still change. The sealed formats (canonical bytes, `Seal` and `Anchor` JSON, the PAdES profile, the mark geometry, the `Contact` canonicalisation) are frozen from that release. **Nothing is tagged yet**: move these entries into a `## [0.1.0] - YYYY-MM-DD` section when a maintainer tags it (`release.yml` refuses a tag without one).
+### Not yet
+
+- Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).
+
+## [0.1.0] - 2026-12-12
+
+> **Versioning:** the first release: a `v0` minor in which the Go API may still change. The sealed formats (canonical bytes, `Seal` and `Anchor` JSON, the PAdES profile, the mark geometry, the `Contact` canonicalisation) are frozen from this release (`test/contract` pins them).
 
 ### Added
 
@@ -20,12 +26,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`pkg/trust`, `pkg/sealerr`:** trust bundles; error kinds, `VerifyError` and bounded `Reason*` constants.
 - **`pkg/config`, `pkg/sealing`:** `config.FromEnv` and `FromLookup`; `sealing.InitMetrics` and `sealing.Probe` (LLD §5.9, §11, §12).
 - **`pkg/sealtest`:** test CA, TSA, OpenBao transit over TLS, OCSP/CRL, PDF generator, test-only augmenter (LLD §5.8).
-- **Metrics and spans:** `platform_sealing_*` collectors built from the central registry (platform-gincommon v2.10.1); spans go through `gincommon.StartSpan` as client spans and carry `outcome` and `key_version` (`gincommon.SetSpanAttribute`). `make metrics-lint` and the generated `docs/observability/metric-registry.md`.
+- **Metrics and spans:** `platform_sealing_*` collectors built from the central registry (platform-gincommon v2.10.2, where governance ratified the three entries: status `approved`, delta #60; `make metrics-lint` checks our status against the central registry's); spans go through `gincommon.StartSpan` as client spans and carry `outcome` and `key_version` (`gincommon.SetSpanAttribute`). `make metrics-lint` and the generated `docs/observability/metric-registry.md`.
 - **Hardening (delta #56):** `WithMaxConcurrentSeals` (default 8, `SEALING_MAX_CONCURRENT_SEALS`); early refusal of a PDF the augmenter cannot take (`AUGMENTER_MAX_PDF_BYTES`); the library version in the metrics label comes from build info.
 - **Tests:** `FuzzOpenPDF`, `FuzzParseToken` and `make fuzz-smoke`; fixtures from stock EU DSS 6.5.1 for classic and object-stream inputs (SL-R-1, closed); an integration suite against an OpenBao container (`-tags=integration`); an end-to-end suite with the real augmenter and the Sigstore timestamp authority in `docker-compose.yaml` (`make test-e2e`); `test/e2e/mkbt`, a tool that makes a B-T PDF under a running PKI.
 - **Byte-compat fixtures** frozen at v0.1.0: canonical vectors, `Seal` and `Anchor` JSON, signed revision of the sealed Tender sample PDFs (LLD §14.3 item 2, SL-P5; delta #54).
 - **Build and CI:** a Makefile in the layout of the IAM services (`help`, `ci`, `race`, `cover`, `build`, `godoc`, `e2e-clean`); pre-commit and pre-push git hooks; a pipeline in the layout of platform-gincommon (reusable `validate-test` and `validate-quality`, `release`, `changelog-check`, PR summary, templates, `CODEOWNERS`) and a manual E2E workflow.
 - **Docs:** `ARCHITECTURE.md`, `README.md`, `CONTRIBUTING.md`, `VERSIONING.md`, `SECURITY.md` and this file in the layout of platform-gincommon's; four more diagrams under `docs/architecture/mermaid`.
+- **OWASP Dependency-Check** in CI and the release gate (`validate-dependencies.yml`, `.github/scripts/dependency-check.sh`): the CLI at a pinned version and SHA-256, the experimental Go analyzer on the root `go.mod`, blocking at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml` (reason, owner, expiry). Needs the secret `NVD_API_KEY`. Trivy and govulncheck stay the primary gates.
+- **The e2e stack uses the published augmenter image** (`ghcr.io/bcbp-solutions-fzc-llc/platform-pades-augmenter:latest`, `linux/amd64`; `AUGMENTER_IMAGE` overrides) with `AUGMENTER_PKI_ALLOW_PLAIN_HTTP` and `AUGMENTER_QUEUE_WAIT` set for the test stack; `test/e2e/README.md` lists them. 11 of 11 e2e tests pass.
 
 ### Changed
 
@@ -55,16 +63,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **New refusals, so stored evidence can be affected:** `CheckSealingLeaf` refuses a leaf whose extended key usage is only serverAuth, codeSigning, timeStamping or OCSPSigning (any other or unknown purpose passes); the TSA, augmenter and `pades.New` URLs refuse credentials (delta #58).
 - **Accepted limits, recorded in LLD Appendix B #58:** record seals carry no certificate and no TSA revocation evidence; `Contact` is bounded by the PDF size cap; pdfsign's own timestamp request follows its own redirect and size rules.
 
-### Not yet
-
-- Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).
-- Governance ratification of the `platform_sealing_*` metrics (delta #35, status `proposed` in the central registry).
-
-<!--
-  Link references. No version is tagged yet, so [Unreleased] points at the
-  commit history. When v0.1.0 is tagged, add:
-    [0.1.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/releases/tag/v0.1.0
-  and point [Unreleased] at compare/v0.1.0...HEAD.
--->
-
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/commits/main
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/releases/tag/v0.1.0

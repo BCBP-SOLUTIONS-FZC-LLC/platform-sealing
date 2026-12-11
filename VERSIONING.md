@@ -21,7 +21,7 @@ The module stays `v0.x` while the API settles with the first adopter, the Tender
 | `pkg/seal`, `pkg/pades`, `pkg/transit`, `pkg/tsa`, `pkg/augment`, `pkg/trust`, `pkg/sealerr`, `pkg/config`, `pkg/sealing` | `internal/*` |
 | `pkg/sealtest` (the fakes' constructors and their documented switches) | The fakes' internal behaviour beyond what the docs promise |
 | The sealed formats below | Test-only code under `test/` and `tools/` |
-| Documented environment variables (`OPENBAO_*`, `TSA_*`, `AUGMENTER_*`, `SEALING_*`) when behaviour is guaranteed in the README | Metric names while the `platform_sealing_*` entries are `proposed` |
+| Documented environment variables (`OPENBAO_*`, `TSA_*`, `AUGMENTER_*`, `SEALING_*`) when behaviour is guaranteed in the README | Nothing: the `platform_sealing_*` entries are `approved` (platform-gincommon v2.10.2); a rename is a breaking change |
 | The `sealerr` kinds and the bounded `Reason*` constants | Log message text |
 
 Import `pkg/*` only. Do not import `internal/` from consumer services (Go enforces this for external modules).
@@ -54,14 +54,14 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md#dependency-pinning-policy-sl-oq-10). The
 
 | Version | Status | Go module | Supported until |
 |---------|--------|-----------|-----------------|
-| `v0.1.x` | In development, **not tagged** | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` | Active |
-| `< v0.1.0` | n/a | n/a | No tagged releases |
+| `v0.1.x` | Current: `v0.1.0` (2026-12-12) | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` | Active |
+| `< v0.1.0` | n/a | n/a | No earlier releases |
 
 While the module is `v0.x`, only the latest minor is supported. After `v1.0.0`, when a new **MAJOR** line ships the previous major receives **security fixes only** for a period defined by the platform team.
 
 ## Consume a release
 
-Pin in your service `go.mod` (once a version is tagged):
+Pin in your service `go.mod`:
 
 ```bash
 go get github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing@v0.1.0
@@ -120,7 +120,7 @@ A pre-release is published as a GitHub pre-release.
 
 | platform-sealing | Go (`go.mod`) | platform-gincommon |
 |------------------|---------------|--------------------|
-| `v0.1.x` | `1.27+` (toolchain `go1.27.5`) | `v2.10.1` or newer in `v2.x` |
+| `v0.1.x` | `1.27+` (toolchain `go1.27.5`) | `v2.10.2` or newer in `v2.x` |
 
 Consumer services must use the same or newer Go toolchain as stated in this module's `go.mod`. Sibling Platform modules that are still on Go 1.26 must move before they import this library.
 

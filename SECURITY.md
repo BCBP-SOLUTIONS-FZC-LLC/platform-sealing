@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---------|-----------|
-| `v0.1.x` (in development, **not tagged**) | Yes: security fixes are released as patch versions |
+| `v0.1.x` (current: `v0.1.0`) | Yes: security fixes are released as patch versions |
 | `< v0.1.0` | No |
 
 While the module is `v0.x`, only the latest minor is supported. After `v1.0.0`, when a new major line ships, the previous major receives security fixes only for the period the platform team sets (see [VERSIONING.md](./VERSIONING.md)).

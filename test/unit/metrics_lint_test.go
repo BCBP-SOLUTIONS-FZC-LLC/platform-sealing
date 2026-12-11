@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	gcregistry "github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/obsregistry"
+
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/internal/obsregistry"
 )
 
@@ -18,6 +20,25 @@ var (
 	labelOK = map[string]bool{"operation": true, "outcome": true, "reason": true} // the registry's existing vocabulary
 )
 
+// inCentralRegistry reports whether the central registry (platform-gincommon)
+// carries the entry with the same status. Only governance changes a status, in
+// the central registry; this library follows it (LLD §11.3), so a bump of
+// platform-gincommon that ratifies or deprecates an entry fails here until
+// internal/obsregistry matches.
+func inCentralRegistry(name, status string, t *testing.T) bool {
+	t.Helper()
+	m, ok := gcregistry.Default().Lookup(name)
+	if !ok {
+		t.Errorf("%s: not in the central registry (platform-gincommon)", name)
+		return false
+	}
+	if string(m.Status) != status {
+		t.Errorf("%s: status %q here, %q in the central registry: only governance changes it, then this library follows", name, status, m.Status)
+		return false
+	}
+	return true
+}
+
 func TestMetricsLint_Entries(t *testing.T) {
 	t.Parallel()
 	seen := map[string]bool{}
@@ -27,8 +48,10 @@ func TestMetricsLint_Entries(t *testing.T) {
 			t.Errorf("%s: not a platform_sealing_ name", e.Name)
 		case seen[e.Name]:
 			t.Errorf("%s: duplicate", e.Name)
-		case e.Status != "proposed":
-			t.Errorf("%s: status %q; only governance may mark it approved", e.Name, e.Status)
+		case e.Status != "proposed" && e.Status != "approved":
+			t.Errorf("%s: status %q; only proposed or approved", e.Name, e.Status)
+		case !inCentralRegistry(e.Name, e.Status, t):
+			// reported by inCentralRegistry
 		case e.Type == "counter" && !strings.HasSuffix(e.Name, "_total"):
 			t.Errorf("%s: a counter ends in _total", e.Name)
 		case e.Type == "histogram" && !strings.HasSuffix(e.Name, "_seconds"):

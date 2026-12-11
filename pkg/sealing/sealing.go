@@ -19,7 +19,7 @@ type RegistrationWarning struct {
 //
 // Call it after gincommon's ObservabilityMiddlewares or DefaultMiddlewares. The
 // platform_sealing_* metrics are in the central registry (platform-gincommon
-// v2.10.0, status proposed). Call this after the service has called
+// v2.10.0, status approved since v2.10.2). Call this after the service has called
 // gincommon.ObservabilityMiddlewares; before that each collector comes back as
 // a warning and the library works without exporting it.
 func InitMetrics() []RegistrationWarning {

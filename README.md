@@ -6,7 +6,7 @@ The platform's shared **sealing library**: the system of record for how a Go ser
 **Module:** `go 1.27.0` directive · `toolchain go1.27.5` · private module · **never deployed**: adopters import `pkg/`, and the only artefact is the Go module version a tag publishes
 **Design:** [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) (rev 1.12); where the code differs, [Appendix B of the LLD](docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report) says how, and once code lands, code and tests win. Layering is `core ← adapter ← pkg`; only three adapters open network connections. Logs, metrics and traces go through `platform-gincommon` only.
 
-> **Status:** `v0.1.0` in development, **not tagged**. [ARCHITECTURE.md](ARCHITECTURE.md) has the status table of what exists. Not yet: the golden fixtures from the Tender Service's output (LLD §14.3), which are run before Tender adopts the library (delta #50).
+> **Status:** `v0.1.0` (2026-12-12). [ARCHITECTURE.md](ARCHITECTURE.md) has the status table of what exists. Not yet: the golden fixtures from the Tender Service's output (LLD §14.3), which are run before Tender adopts the library (delta #50).
 
 ---
 
@@ -19,7 +19,7 @@ The platform's shared **sealing library**: the system of record for how a Go ser
 | **Offline verification** of records, anchors and PDFs, with no network call | Issuing the tenant's signing certificate and chain (Platform PKI, read from OpenBao KV v2) |
 | `Anchor`: an RFC 3161 token over any 32-byte digest | The timestamp authority |
 | The five error kinds, `ErrConfig` and the 20 bounded reasons, safe as metric labels | Storing the `Seal`: the adopter stores it in its own transaction (no database, outbox or broker here) |
-| `platform_sealing_*` metrics, spans and the readiness `Probe`, all through `platform-gincommon` | The metric infrastructure, and ratifying the `platform_sealing_*` entries (observability governance) |
+| `platform_sealing_*` metrics, spans and the readiness `Probe`, all through `platform-gincommon` | The metric infrastructure (`platform-gincommon`); the `platform_sealing_*` entries are `approved` by observability governance (since platform-gincommon v2.10.2) |
 | Startup validation: `FromEnv`, trust bundles, constructors that return `(*T, error)` | Encryption (separate concern), B-LTA, algorithm agility (ECDSA P-256 with SHA-256 only), a verify command line |
 
 Adopters import only `pkg/`. Every type in a `pkg/` signature is a `pkg/` type, so no `internal/` import is ever needed.
@@ -408,7 +408,7 @@ Durations use Go's syntax (`1500ms`, `30s`). Booleans are `true`/`false`. The li
 
 ### Metrics
 
-Three `platform_sealing_*` metrics (see the table in [Metrics and traces](#7-metrics-and-traces)), registered through `platform-gincommon`. The generated inventory is [`docs/observability/metric-registry.md`](docs/observability/metric-registry.md); `make metrics-lint` fails when it drifts, and `TestMetricsStandard_ScrapeValidates` checks a real scrape against the platform registry. The entries are `proposed` until observability governance ratifies them (delta #35).
+Three `platform_sealing_*` metrics (see the table in [Metrics and traces](#7-metrics-and-traces)), registered through `platform-gincommon`. The generated inventory is [`docs/observability/metric-registry.md`](docs/observability/metric-registry.md); `make metrics-lint` fails when it drifts, and `TestMetricsStandard_ScrapeValidates` checks a real scrape against the platform registry. The three entries are `approved` (observability governance ratified them; platform-gincommon v2.10.2, delta #60), and `make metrics-lint` fails when the status here differs from the central registry's.
 
 Suggested alerts: a rising `platform_sealing_operations_total{outcome="error"}` by `reason`, with `key_service`, `timestamp_*` and `augmenter_unavailable` paging differently from `invalid_input`; `platform_sealing_duration_seconds` p99 against the seal deadline; `platform_sealing_chain_cache_entries` staying near its bound.
 
@@ -437,7 +437,7 @@ SemVer over `pkg/*` ([VERSIONING.md](VERSIONING.md)); history in [CHANGELOG.md](
 
 | Version | Status | `go get` |
 |---|---|---|
-| `v0.1.0` | In development, **not tagged** | not yet available |
+| `v0.1.0` | Current (2026-12-12) | `go get github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing@v0.1.0` (`GOPRIVATE` set) |
 
 ### Cutting a release
 
@@ -506,7 +506,6 @@ The degradation matrix is in [ARCHITECTURE.md](ARCHITECTURE.md#failure-domains).
 | Encryption of records or PDFs | Separate concern (SL-D-2) |
 | Persisting seals, outbox, events, database access | The adopter, `platform-pgcommon`, `platform-events` |
 | Logs, metrics and traces infrastructure | `platform-gincommon` and the platform observability stack |
-| Ratifying `platform_sealing_*` metrics | Observability governance |
 
 Keeping scope to **sealing and verification** keeps the library safe to upgrade across every adopter without business-logic risk.
 
