@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "canonical": "eyJhcHByb3ZlZF9hdCI6IjIwMjYtMTItMTFUMDk6MzA6MDBaIiwiZGVsaXZlcmFibGVfaWQiOiIyYTdjOWUxZi00YjNkLTRjOGEtOWY2ZS0xZDBiMmMzYTRlNWYiLCJyb2xlX2xldmVsIjozLCJzdGF0ZSI6ImFwcHJvdmVkIiwidGVuYW50X2lkIjoiNmYxYzJhOWUtM2I3ZC00ZTIxLTlhNTUtMGM0ZDhlN2YxYTIzIn0=",
+  "hash": "7ef43356f79806e96f0861a9567723031cbd2aa3b2a65e5b297eb0e796e8b211",
+  "signature": "MEUCIQD8eDQe7vGU8KCKCXj7scRE4PZWK76/NUzYy+SJgwC8OwIgRNcq5jPg7AazLStH62raO2l50vxHGWRuAFhFzAdXkIM=",
+  "key_version": 7,
+  "token": "Zml4ZWQtdG9rZW4tYnl0ZXM=",
+  "tsa_profile": "platform",
+  "sealed_at": "2026-12-11T05:30:00Z"
+}

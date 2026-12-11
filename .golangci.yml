@@ -1,0 +1,110 @@
+# https://golangci-lint.run/docs/configuration/
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # standard = errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - bodyclose   # every HTTP response body is closed (transit, tsa, augment clients)
+    - noctx       # every HTTP request carries a context (deadline, cancellation)
+    - nilerr      # an error is never swallowed by returning nil
+    - unparam     # unused parameters and constant results
+    - unconvert
+    - exhaustive
+    - gocritic
+    - misspell
+    - gosec
+    - errorlint
+    - depguard
+    - revive
+  settings:
+    # LLD §3.2: every exported symbol in pkg/ has a doc comment.
+    revive:
+      rules:
+        - name: exported
+          arguments:
+            - checkPrivateReceivers
+            - disableStutteringCheck
+        - name: package-comments
+    depguard:
+      rules:
+        # LLD §3.2 / SL-D-3: logs, metrics and traces only through
+        # platform-gincommon.
+        observability-only-gincommon:
+          files:
+            - "$all"
+            - "!**/test/**"
+          deny:
+            - pkg: github.com/prometheus
+              desc: metrics go through platform-gincommon (SL-D-3)
+            - pkg: go.opentelemetry.io
+              desc: traces go through platform-gincommon (SL-D-3)
+            - pkg: log
+              desc: logs go through platform-gincommon (SL-D-3)
+            - pkg: log/slog
+              desc: logs go through platform-gincommon (SL-D-3)
+            - pkg: go.uber.org/zap
+              desc: logs go through platform-gincommon (SL-D-3)
+            - pkg: github.com/sirupsen/logrus
+              desc: logs go through platform-gincommon (SL-D-3)
+            - pkg: github.com/rs/zerolog
+              desc: logs go through platform-gincommon (SL-D-3)
+        # LLD §3.2: no database, outbox or broker client; no OpenBao/Vault SDK
+        # (§3.1: the library speaks the §7 HTTP surface directly).
+        no-database-events-sdk:
+          files:
+            - "$all"
+          deny:
+            - pkg: database/sql
+              desc: the library has no database (SL-P6, SL-D-3)
+            - pkg: github.com/jackc/pgx
+              desc: the library has no database (SL-P6, SL-D-3)
+            - pkg: github.com/BCBP-SOLUTIONS-FZC-LLC/platform-pgcommon
+              desc: the library has no database (SL-D-3)
+            - pkg: github.com/BCBP-SOLUTIONS-FZC-LLC/platform-events
+              desc: the library emits no events (SL-D-3)
+            - pkg: github.com/BCBP-SOLUTIONS-FZC-LLC/platform-encryption
+              desc: sealing and encryption are separate libraries (SL-D-2)
+            - pkg: github.com/hashicorp/vault
+              desc: speak the OpenBao HTTP surface directly (LLD §3.1)
+            - pkg: github.com/openbao
+              desc: speak the OpenBao HTTP surface directly (LLD §3.1)
+    errcheck:
+      exclude-functions:
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - fmt.Printf
+        - fmt.Println
+        - fmt.Print
+    gosec:
+      excludes:
+        - G115 # integer overflow on conversion — acceptable in internal helpers
+        - G404 # weak random — acceptable for jitter, not security-sensitive
+    exhaustive:
+      default-signifies-exhaustive: true
+  # revive's exported rule is a pkg/ gate (LLD §3.2); tests, tools and
+  # internal packages document what matters without it.
+  #
+  # Test code and the e2e and integration harnesses shell out to docker and bind
+  # local ports with short-lived scratch contexts, so noctx and unparam would
+  # only add noise there; the library's own HTTP clients stay covered.
+  exclusions:
+    rules:
+      - linters: [revive]
+        path-except: ^pkg/
+      - linters: [noctx, unparam]
+        path: ^test/
+      - linters: [noctx, unparam]
+        path: _test\.go$
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/BCBP-SOLUTIONS-FZC-LLC

@@ -1,0 +1,79 @@
+# Reusable workflow — OWASP Dependency-Check on the library's Go module, the
+# same scanner and the same rules as platform-pades-augmenter's
+# validate-dependencies.yml. Blocking on CVSS 7 or higher. Suppressions only
+# through config/dependency-check-suppressions.xml (reason, owner, expiry).
+# Trivy (ci.yml) and govulncheck (validate-quality.yml) stay the primary gates:
+# Dependency-Check's Go analyzer is experimental, so this is a second opinion.
+# Called by ci.yml (pull requests and pushes) and release.yml.
+# Needs the secret NVD_API_KEY: without it the scan fails by design.
+name: Validate / Dependencies
+
+"on":
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to check out (leave empty to use the caller ref)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  dependency-scan:
+    name: dependency-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Private module access
+        run: git config --global url."https://x-access-token:${{ secrets.GO_PRIVATE_TOKEN }}@github.com/".insteadOf "https://github.com/"
+
+      - name: Download modules (the analyzer runs go list)
+        env:
+          GOPRIVATE: github.com/BCBP-SOLUTIONS-FZC-LLC/*
+        run: go mod download
+
+      - name: Cache the NVD data
+        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        with:
+          path: ${{ runner.temp }}/dependency-check/data
+          key: nvd-${{ github.run_id }}
+          restore-keys: nvd-
+
+      - name: OWASP Dependency-Check
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+          GOPRIVATE: github.com/BCBP-SOLUTIONS-FZC-LLC/*
+        run: bash .github/scripts/dependency-check.sh
+
+      - name: Upload the report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: dependency-check-report-${{ github.sha }}
+          path: target/dependency-check-report.*
+          if-no-files-found: ignore
+          retention-days: 30

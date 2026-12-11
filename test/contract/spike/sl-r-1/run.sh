@@ -1,0 +1,1 @@
+cd /h && mvn -q -B dependency:copy-dependencies -DoutputDirectory=/h/lib 2>&1 | tail -5; mvn -q -B compile 2>&1 | tail -20 && java -cp "target/classes:/h/lib/*" Extend /o/root.pem /o/bt.pdf /o/lt.pdf 2>&1 | tail -30

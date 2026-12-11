@@ -1,0 +1,33 @@
+graph LR
+    subgraph sources["Documentation sources"]
+        mmd["docs/architecture/mermaid/<br/>.mmd source diagrams"]
+        arch["ARCHITECTURE.md<br/>embeds every .mmd verbatim + prose"]
+        readme["README.md<br/>mental model · usage · operations"]
+        lld["docs/lld/<br/>design (rev 1.12; Appendix B is the delta report)"]
+        delta["LLD Appendix B<br/>where code departs from the LLD"]
+        obsdocs["docs/observability/<br/>metric-registry.md (generated)"]
+        matrix["docs/test-matrix.md<br/>invariants against tests"]
+        policy["VERSIONING.md · CHANGELOG.md · SECURITY.md · CONTRIBUTING.md"]
+    end
+
+    subgraph rendered["Rendered / checked by"]
+        github["GitHub - Markdown + Mermaid"]
+        ide["IDE Mermaid preview · go doc"]
+        pkgsite["make godoc - pkgsite"]
+        docscheck["make docs-check - diagram drift gate"]
+        metricslint["make metrics-lint - inventory drift gate"]
+    end
+
+    mmd -->|"embedded as fenced blocks"| arch
+    arch --> github
+    mmd --> ide
+    mmd --> docscheck
+    arch --> docscheck
+    readme --> github
+    lld --> github
+    delta --> github
+    matrix --> github
+    obsdocs --> github
+    obsdocs --> metricslint
+    policy --> github
+    pkgsite --> ide

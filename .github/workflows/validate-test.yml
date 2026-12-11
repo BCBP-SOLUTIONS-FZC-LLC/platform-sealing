@@ -1,0 +1,113 @@
+# Reusable workflow — test gate.
+# Race detector (unit · integration · contract) + merged coverage (≥ 98% in
+# pkg/ and internal/core/, LLD §13.2) in one run, plus a fuzz smoke.
+# The e2e suite needs the augmenter image and is not run here: see e2e.yml.
+# Called by ci.yml and release.yml. Gates the release.
+name: Validate / Test
+
+"on":
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to check out (leave empty to use the caller ref)'
+        type: string
+        required: false
+        default: ''
+    outputs:
+      pct:
+        description: 'Total statement coverage percentage'
+        value: ${{ jobs.test.outputs.pct }}
+      pkg_pct:
+        description: 'Statement coverage of pkg/ without pkg/sealtest (gated)'
+        value: ${{ jobs.test.outputs.pkg_pct }}
+      core_pct:
+        description: 'Statement coverage of internal/core/ (gated)'
+        value: ${{ jobs.test.outputs.core_pct }}
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  GOPRIVATE: github.com/BCBP-SOLUTIONS-FZC-LLC/*
+  GONOSUMDB: github.com/BCBP-SOLUTIONS-FZC-LLC/*
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      pct: ${{ steps.gate.outputs.pct }}
+      pkg_pct: ${{ steps.gate.outputs.pkg_pct }}
+      core_pct: ${{ steps.gate.outputs.core_pct }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            test/go.sum
+            tools/go.sum
+
+      - name: Private module access
+        run: git config --global url."https://x-access-token:${{ secrets.GO_PRIVATE_TOKEN }}@github.com/".insteadOf "https://github.com/"
+
+      - name: Verify modules
+        run: make mod-verify
+
+      # Mandatory blocking gate: unit, contract (byte-compat fixtures) and the
+      # OpenBao integration suite under -race, with a merged coverage.out, then
+      # the coverage gate inside make test-ci. A data race blocks the release.
+      # Do NOT remove -race or skip this step.
+      - name: Tests — unit · integration · contract (race + coverage)
+        run: make test-ci
+
+      # Do not lower this threshold. Runs again here only to publish the total
+      # as a job output.
+      - name: Coverage threshold gate (≥ 98%)
+        id: gate
+        run: bash .github/scripts/coverage-gate.sh
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: coverage-report-${{ github.sha }}
+          path: coverage.out
+          if-no-files-found: ignore
+          retention-days: 30
+
+  fuzz:
+    name: Fuzz smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            test/go.sum
+
+      - name: Private module access
+        run: git config --global url."https://x-access-token:${{ secrets.GO_PRIVATE_TOKEN }}@github.com/".insteadOf "https://github.com/"
+
+      - name: Fuzz smoke (FuzzOpenPDF, FuzzParseToken)
+        run: make fuzz-smoke

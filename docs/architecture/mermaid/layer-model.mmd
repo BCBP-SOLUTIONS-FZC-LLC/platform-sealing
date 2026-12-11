@@ -1,0 +1,57 @@
+graph TD
+    subgraph pkg["Public API  -  pkg/  (the only packages adopters import)"]
+        seal_pkg["seal<br/>RecordSealer.Record · Verifier.Verify / VerifyAnchor<br/>Seal · Anchor · Signer · Stamper · PublicKeySource · Clock<br/>Canonical JSON (RFC 8785) · NewRecordSealer"]
+        pades_pkg["pades<br/>PDFSealer.SealPDF · Verifier.VerifyPDF<br/>Config · VerifyOptions · PDFSeal · PDFSealed · WithMaxConcurrentSeals"]
+        transit_pkg["transit<br/>Client (Signer + ChainSource) · NewArchiveKeySource"]
+        tsa_pkg["tsa<br/>Client.Stamp / Anchor · TSA profiles"]
+        augment_pkg["augment<br/>Client.Extend · MaxRequestBytes"]
+        trust_pkg["trust<br/>Bundle (roots, intermediates) · chain rules"]
+        err_pkg["sealerr<br/>5 kinds + ErrConfig · 20 bounded reasons · ReasonOf"]
+        sealing_pkg["sealing<br/>InitMetrics · Probe"]
+        config_pkg["config<br/>FromEnv · FromLookup · Settings"]
+        test_pkg["sealtest<br/>test CA · TSA · transit over TLS · OCSP/CRL · PDF · augmenter"]
+    end
+
+    subgraph adapters["Adapters  -  internal/adapter/  (the only code that touches I/O)"]
+        ad_transit["transit<br/>OpenBao HTTPS · login · chain cache (bounded, 4096)"]
+        ad_tsa["tsa<br/>RFC 3161 over HTTPS · token checks"]
+        ad_augment["augment<br/>POST to the DSS augmenter"]
+        ad_pdf["pdf<br/>pdfsign wrapper · strict revision checker · CMS · long-term rules"]
+        ad_metrics["metrics<br/>platform_sealing_* collectors · spans · key_version"]
+    end
+
+    subgraph registry["Governance  -  internal/obsregistry/"]
+        reg["library-local registry entries<br/>validated against platform-gincommon's registry in tests"]
+    end
+
+    subgraph core["Core  -  internal/core/  (pure logic: no network, no x/crypto, no pkg/*)"]
+        verify["verify<br/>token rules · CheckSealingLeaf · chain checks"]
+        canonical["canonical<br/>RFC 8785 bytes"]
+        digest["digest<br/>SHA-256 · constant-time compare"]
+    end
+
+    seal_pkg --> verify
+    seal_pkg --> ad_metrics
+    pades_pkg --> seal_pkg
+    pades_pkg --> ad_pdf
+    pades_pkg --> ad_transit
+    transit_pkg --> ad_transit
+    tsa_pkg --> ad_tsa
+    augment_pkg --> ad_augment
+    sealing_pkg --> ad_metrics
+    sealing_pkg --> reg
+    config_pkg --> transit_pkg
+    config_pkg --> tsa_pkg
+    config_pkg --> augment_pkg
+    config_pkg --> pades_pkg
+    ad_transit --> verify
+    ad_tsa --> verify
+    ad_pdf --> verify
+    ad_transit --> ad_metrics
+    ad_tsa --> ad_metrics
+    ad_augment --> ad_metrics
+    ad_pdf --> ad_metrics
+    ad_metrics --> reg
+    verify --> canonical
+    verify --> digest
+    test_pkg --> pades_pkg

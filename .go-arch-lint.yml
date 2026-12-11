@@ -1,0 +1,341 @@
+# go-arch-lint v3 — enforces LLD §3.2 (run by make lint / make arch-lint):
+#   - internal/core imports no adapter and no pkg/*;
+#   - internal/core imports only the standard library, jcs and the digitorus
+#     parse packages (vendor use is deny-by-default);
+#   - only internal/adapter/pdf imports digitorus/pdfsign;
+#   - observability only through platform-gincommon (no prometheus, otel or
+#     logging vendor is declared, so none can be imported); no database,
+#     outbox, broker or OpenBao SDK vendor is declared either (SL-D-3).
+# Network access by only transit/tsa/augment is checked by
+# scripts/check-network-imports.sh (net/http is standard library, which
+# go-arch-lint does not see), and the go.mod deny list by
+# scripts/check-forbidden-deps.sh.
+version: 3
+workdir: .
+
+allow:
+  # Deny by default: a vendor can be imported only where a component lists it
+  # under canUse (or it is a commonVendor). This is what keeps prometheus, otel,
+  # log/slog wrappers, database drivers and an OpenBao SDK out of the library.
+  # Unlike a service, the library cannot relax this: every vendor is a
+  # supply-chain and audit decision (LLD §3.1).
+  depOnAnyVendor: false
+  # Deep-scan follows method calls and so checks the DI wiring too. This library
+  # has no composition root (adopters wire it; cmd/ is excluded), so there is no
+  # main.go to exempt and the stricter mode stays on.
+  deepScan: true
+
+# Tests, dev tools, scripts and docs are not part of the runtime architecture.
+# Excluding them keeps the linter focused on production code.
+exclude:
+  - test
+  - tools
+  - scripts
+  - docs
+  - cmd
+
+excludeFiles:
+  - '.*_test\.go$'
+
+# Third-party modules the library may use (LLD §3.1). A module that is not here
+# cannot be imported by any component.
+vendors:
+  uuid:
+    in: github.com/google/uuid
+
+  # RFC 8785 canonical JSON.
+  jcs:
+    in: github.com/gowebpki/jcs
+
+  # PAdES signing. Only internal/adapter/pdf may use it (delta #25).
+  pdfsign:
+    in:
+      - github.com/digitorus/pdfsign
+      - github.com/digitorus/pdfsign/**
+
+  # PDF reader for the revision checker and the DSS reader (delta #27).
+  pdflib:
+    in: github.com/digitorus/pdf
+
+  pkcs7:
+    in: github.com/digitorus/pkcs7
+
+  timestamp:
+    in: github.com/digitorus/timestamp
+
+  xsync:
+    in: golang.org/x/sync/**
+
+  # OCSP and CRL parsing; never imported by internal/core (delta #27).
+  xcrypto:
+    in: golang.org/x/crypto/**
+
+  # Logs, metrics and traces: the only route for observability (SL-D-3).
+  gincommon:
+    in: github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/**
+
+components:
+  # ── core: pure logic, no network, no x/crypto, no pkg/* ─────────────────────
+  # RFC 8785 canonical bytes.
+  core-canonical:
+    in: internal/core/canonical
+
+  # SHA-256 and the constant-time compare.
+  core-digest:
+    in: internal/core/digest
+
+  # Token rules, CheckSealingLeaf and the chain checks, shared by sealing and
+  # verifying so a rule exists once.
+  core-verify:
+    in: internal/core/verify
+
+  # ── adapters: the only code that touches I/O ────────────────────────────────
+  # OpenBao transit and KV v2 over HTTPS (network).
+  ad-transit:
+    in: internal/adapter/transit
+
+  # RFC 3161 client (network).
+  ad-tsa:
+    in: internal/adapter/tsa
+
+  # POST to the DSS augmenter (network).
+  ad-augment:
+    in: internal/adapter/augment
+
+  # pdfsign wrapper, strict revision checker, CMS and long-term rules. Reads
+  # bytes, never dials.
+  ad-pdf:
+    in: internal/adapter/pdf
+
+  # platform_sealing_* collectors and spans, through platform-gincommon.
+  ad-metrics:
+    in: internal/adapter/metrics
+
+  # Library-local registry entries behind the generated metric inventory.
+  obsregistry:
+    in: internal/obsregistry
+
+  # ── pkg: the public API, the only packages adopters import ──────────────────
+  pkg-sealing:
+    in: pkg/sealing
+
+  pkg-seal:
+    in: pkg/seal
+
+  pkg-pades:
+    in: pkg/pades
+
+  pkg-transit:
+    in: pkg/transit
+
+  pkg-tsa:
+    in: pkg/tsa
+
+  pkg-augment:
+    in: pkg/augment
+
+  # Stdlib-only leaf: trust bundles. Adapters and pkg/* list it explicitly.
+  pkg-trust:
+    in: pkg/trust
+
+  # Stdlib-only leaf: error kinds and bounded reasons. Adapters and pkg/* list
+  # it explicitly.
+  pkg-sealerr:
+    in: pkg/sealerr
+
+  # A leaf for composition: reads the environment into Settings. Nothing
+  # imports it.
+  pkg-config:
+    in: pkg/config
+
+  # Test fakes. The only place a private key may exist (SL-INV-6).
+  pkg-sealtest:
+    in: pkg/sealtest
+
+# internal/core imports no pkg/* (LLD §3.2), so pkg/sealerr and pkg/trust are
+# not common components. They import only the standard library, and adapters
+# and pkg/* list them explicitly (LLD Appendix B: adapters need the error kinds
+# and trust.Bundle, which §3.2 places in pkg/).
+commonComponents:
+  - core-digest
+  - core-canonical
+
+commonVendors:
+  - uuid
+
+deps:
+  # ── pkg leaves ──────────────────────────────────────────────────────────────
+  # trust: bundles only; error kinds from sealerr.
+  pkg-trust:
+    mayDependOn:
+      - pkg-sealerr
+
+  # ── core ────────────────────────────────────────────────────────────────────
+  # verify: digest + canonical (common); jcs, pkcs7 and timestamp parse the
+  # tokens it judges. No x/crypto: OCSP and CRL parsing lives in adapter/pdf.
+  core-verify:
+    mayDependOn:
+      - core-digest
+      - core-canonical
+    canUse:
+      - jcs
+      - pkcs7
+      - timestamp
+
+  # canonical: jcs only.
+  core-canonical:
+    canUse:
+      - jcs
+
+  # ── adapters ────────────────────────────────────────────────────────────────
+  # transit: error kinds, trust, the leaf and chain rules, metrics; xsync for
+  # the login and chain-cache singleflight; gincommon for spans and logs.
+  ad-transit:
+    mayDependOn:
+      - pkg-sealerr
+      - pkg-trust
+      - core-verify
+      - ad-metrics
+    canUse:
+      - xsync
+      - gincommon
+
+  # tsa: as transit, plus the token parser.
+  ad-tsa:
+    mayDependOn:
+      - pkg-sealerr
+      - pkg-trust
+      - core-verify
+      - ad-metrics
+    canUse:
+      - timestamp
+      - pkcs7
+      - gincommon
+
+  # augment: error kinds, trust, metrics. It checks nothing about the PDF: the
+  # §7.5.4 output checks belong to SealPDF.
+  ad-augment:
+    mayDependOn:
+      - pkg-sealerr
+      - pkg-trust
+      - ad-metrics
+    canUse:
+      - gincommon
+
+  # pdf: the only importer of pdfsign. xcrypto for OCSP and CRL parsing (delta
+  # #27); core-verify decides every §7.5.3 rule on the structs it hands over.
+  ad-pdf:
+    mayDependOn:
+      - pkg-sealerr
+      - pkg-trust
+      - core-verify
+      - ad-metrics
+    canUse:
+      - pdfsign
+      - pdflib
+      - pkcs7
+      - timestamp
+      - xcrypto
+      - gincommon
+
+  # metrics: the registry entries and error reasons; gincommon builds the
+  # collectors (NewShared*Vec) and the spans.
+  ad-metrics:
+    mayDependOn:
+      - obsregistry
+      - pkg-sealerr
+    canUse:
+      - gincommon
+
+  # ── pkg ─────────────────────────────────────────────────────────────────────
+  # sealing: InitMetrics and Probe; probes the transit and tsa clients.
+  pkg-sealing:
+    mayDependOn:
+      - pkg-sealerr
+      - ad-metrics
+      - obsregistry
+      - pkg-transit
+      - pkg-tsa
+    canUse:
+      - gincommon
+
+  # seal: record sealing and verification.
+  pkg-seal:
+    mayDependOn:
+      - pkg-sealerr
+      - pkg-trust
+      - core-verify
+      - ad-metrics
+    canUse:
+      - gincommon
+
+  # pades: SealPDF and VerifyPDF; reaches the key service through the transit
+  # adapter and the PDF through adapter/pdf.
+  pkg-pades:
+    mayDependOn:
+      - pkg-sealerr
+      - pkg-trust
+      - pkg-seal
+      - core-verify
+      - ad-pdf
+      - ad-metrics
+      - ad-transit
+    canUse:
+      - gincommon
+      - xcrypto
+
+  # transit: the public client over adapter/transit.
+  pkg-transit:
+    mayDependOn:
+      - pkg-sealerr
+      - pkg-trust
+      - pkg-seal
+      - ad-transit
+    canUse:
+      - gincommon
+
+  # tsa: the public client over adapter/tsa.
+  pkg-tsa:
+    mayDependOn:
+      - pkg-sealerr
+      - pkg-trust
+      - pkg-seal
+      - ad-tsa
+      - core-verify
+      - ad-metrics
+    canUse:
+      - gincommon
+
+  # augment: the public client over adapter/augment.
+  pkg-augment:
+    mayDependOn:
+      - pkg-sealerr
+      - ad-augment
+    canUse:
+      - gincommon
+
+  # config: composition only; imports the clients' Config types.
+  pkg-config:
+    mayDependOn:
+      - pkg-transit
+      - pkg-tsa
+      - pkg-augment
+      - pkg-pades
+      - pkg-trust
+      - pkg-seal
+      - pkg-sealerr
+
+  # sealtest: public API only, plus what its fakes need to build certificates,
+  # tokens and PDFs.
+  pkg-sealtest:
+    mayDependOn:
+      - pkg-seal
+      - pkg-pades
+      - pkg-trust
+      - pkg-transit
+      - pkg-tsa
+    canUse:
+      - pdfsign
+      - pkcs7
+      - timestamp
+      - xcrypto

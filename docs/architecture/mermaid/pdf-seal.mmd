@@ -1,0 +1,44 @@
+sequenceDiagram
+    participant A as Adopter service
+    participant S as platform-sealing
+    participant K as OpenBao transit
+    participant V as OpenBao KV v2
+    participant P as pdfsign
+    participant T as Timestamp service
+    participant X as DSS augmenter (EU DSS)
+    A->>S: SealPDF(ctx, tenant, PDFSeal)
+    S->>S: apply SealTimeout to ctx
+    S->>K: LatestVersion(tenant)
+    K-->>S: latest version L
+    S->>V: Chain(tenant, v) for v = L, L-1, ... (cached)
+    V-->>S: PEM chain, leaf first
+    S->>S: N = highest v with a valid chain (pinned for the whole call)
+    S->>S: leaf key equals transit key, leaf valid now, leaf chains to signing bundle
+    alt no qualifying version, expired or untrusted
+        S-->>A: ErrSealingUnavailable
+    end
+    S->>S: attributes = RFC 8785 JSON of Attributes
+    S->>P: Open(pdf)
+    alt PDF cannot be parsed
+        S-->>A: ErrInvalidInput
+    end
+    S->>P: Write with PAdES_B_T, SHA-256, appearance, last page, Timestamp(TSAURL)
+    P->>K: sign(digest, key_version=N) via keySigner
+    K-->>P: signature
+    P->>T: RFC 3161 request
+    T-->>P: reply with token
+    P-->>S: signed PDF
+    S->>S: re-open PDF and read the signature time-stamp token
+    S->>S: imprint equals SHA-256(CMS signature value)
+    S->>S: token chains to timestamp bundle, critical TimeStamping EKU, policy, skew
+    alt token missing, imprint differs or chain fails
+        S-->>A: ErrTimestampUnavailable
+    end
+    S->>X: Extend(B-T PDF)
+    X->>X: OCSP and CRL from Platform PKI, append DSS + VRI
+    X-->>S: B-LT PDF
+    alt refused, unreachable, or output fails section 7.5.4
+        S-->>A: cert_revoked, ErrRevocationUnavailable or ErrSealingUnavailable
+    end
+    S->>S: signed revision unchanged, DSS-only update, LT verification (section 7.5.3)
+    S-->>A: PDFSealed with PDF, KeyVersion N, TSAProfile, Level B-LT, SealedAt

@@ -13,9 +13,7 @@
 
 # Code coverage profiles and other test artifacts
 *.out
-coverage.html
-coverage.txt
-coverage.xml
+coverage.*
 *.coverprofile
 profile.cov
 
@@ -28,7 +26,33 @@ go.work.sum
 
 # env file
 .env
+.go_private_token
+
+# Build outputs
+bin/
+.coverage/
+
+# end-to-end stack scratch (test/e2e)
+test/e2e/.run/
+
+# SL-R-1 spike harness build artefacts (test/contract/spike/sl-r-1): the
+# `gen` binary and the Java harness's downloaded libraries and build output.
+# The sources and the observed EU DSS output next to them are tracked.
+/test/contract/spike/sl-r-1/gen/gen
+/test/contract/spike/sl-r-1/harness/lib/
+/test/contract/spike/sl-r-1/harness/target/
+
+# macOS
+.DS_Store
 
 # Editor/IDE
 # .idea/
-# .vscode/
+.vscode/
+
+# Claude Code agent worktrees and per-user settings (temporary, not project code)
+.claude/worktrees/
+.claude/settings.local.json
+
+# Temporary scratch (scripts that feed an LLD extract to a model, staged copies)
+.tmp-lld.md
+.tmp/

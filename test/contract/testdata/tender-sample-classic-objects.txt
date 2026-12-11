@@ -1,0 +1,23 @@
+# tender-sample-classic.pdf — object listing (qpdf --show-xref / --show-object=trailer)
+
+1/0: uncompressed; offset = 61
+2/0: uncompressed; offset = 112
+3/0: uncompressed; offset = 219
+4/0: uncompressed; offset = 331
+5/0: uncompressed; offset = 446
+6/0: uncompressed; offset = 651
+7/0: uncompressed; offset = 856
+8/0: uncompressed; offset = 1061
+9/0: uncompressed; offset = 1266
+10/0: uncompressed; offset = 1471
+11/0: uncompressed; offset = 1541
+12/0: uncompressed; offset = 1887
+13/0: uncompressed; offset = 1971
+14/0: uncompressed; offset = 3197
+15/0: uncompressed; offset = 3732
+16/0: uncompressed; offset = 6558
+17/0: uncompressed; offset = 7697
+
+trailer:
+<< /ID [ <18277bbb565652893a6a262568acc735> <18277bbb565652893a6a262568acc735> ] /Info 11 0 R /Root 10 0 R /Size 18 >>
+

@@ -1,0 +1,15 @@
+# Default: every file requires review from the platform team.
+# Replace @BCBP-SOLUTIONS-FZC-LLC/platform-team with your actual team slug.
+* @BCBP-SOLUTIONS-FZC-LLC/platform-team
+
+# Workflow and release automation changes require explicit sign-off.
+.github/workflows/ @BCBP-SOLUTIONS-FZC-LLC/platform-team
+.github/dependabot.yml.disabled @BCBP-SOLUTIONS-FZC-LLC/platform-team
+
+# Public API surface and the frozen sealed formats (LLD §4, §7, §8, §14.3):
+# canonical bytes, Seal JSON, PAdES profile, mark geometry, Contact form.
+pkg/ @BCBP-SOLUTIONS-FZC-LLC/platform-team
+test/contract/ @BCBP-SOLUTIONS-FZC-LLC/platform-team
+
+# The design, and what departs from it.
+docs/lld/ @BCBP-SOLUTIONS-FZC-LLC/platform-team

@@ -1,0 +1,128 @@
+# Release for https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing
+# Triggered by version tags (e.g. v0.1.0 or v0.1.0-rc.1).
+#
+# Same pipeline as ci.yml — same job names, same gates — run at the tagged
+# commit, with a release front (tag + CHANGELOG verification) and a release back
+# (the GitHub Release). Modelled on platform-gincommon's release.yml, without
+# its image, binaries and signing: platform-sealing is a library, so the tag
+# itself is the artefact that consumers `go get`.
+#
+#   verify ──┬─► validate-test ──────────┐
+#            ├─► validate-quality ───────┼──► publish
+#            └─► validate-dependencies ──┘
+#
+# Nothing is published until every gate has passed at the tagged commit.
+#
+# Before tagging: the end-to-end suite (e2e.yml, started by hand) should have
+# passed on the same commit. It is not a gate here because it needs the
+# augmenter image from its own repository.
+#
+# workflow_dispatch: GitHub runs this file and the reusable validate-*.yml from
+# the DISPATCHING ref, not from the tag, so verify refuses a dispatch unless
+# github.ref is refs/heads/main or refs/tags/<the tag> (prefer the tag: then
+# the pipeline is the tagged one). The tagged commit must also be reachable
+# from origin/main (verify-release-tag.sh).
+#
+# The module's test/ and tools/ directories are separate Go modules and are not
+# tagged: only the root module is released.
+name: Release
+
+"on":
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+      - 'v[0-9]*.[0-9]*.[0-9]*-*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v0.1.0)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  RELEASE_REF: ${{ github.event.inputs.tag || github.ref }}
+
+jobs:
+  # ── fail fast: a wrong tag or a missing CHANGELOG section stops everything
+  verify:
+    name: Verify tag + CHANGELOG
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.RELEASE_REF }}
+          fetch-depth: 0
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      # Dispatch ref (main or the tag), HEAD == tag, tag reachable from
+      # origin/main (fetch-depth 0 above provides origin/main and every tag).
+      - name: Verify release tag (dispatch ref, checkout, on main)
+        run: bash .github/scripts/verify-release-tag.sh
+
+      # Block the release if CHANGELOG.md has no entry for this tag (a
+      # prerelease may use its base version's section).
+      - name: Verify CHANGELOG entry exists
+        run: bash .github/scripts/verify-changelog-entry.sh
+
+  # ── same as ci.yml ────────────────────────────────────────────────────────
+  validate-test:
+    name: Validate / Test
+    needs: verify
+    uses: ./.github/workflows/validate-test.yml
+    secrets: inherit
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+
+  # ── same as ci.yml ────────────────────────────────────────────────────────
+  validate-quality:
+    name: Validate / Quality
+    needs: verify
+    uses: ./.github/workflows/validate-quality.yml
+    secrets: inherit
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+
+  # ── same as ci.yml ────────────────────────────────────────────────────────
+  validate-dependencies:
+    name: Validate / Dependencies
+    needs: verify
+    uses: ./.github/workflows/validate-dependencies.yml
+    secrets: inherit
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+
+  # ── release-only: the GitHub Release consuming services see ──────────────
+  publish:
+    name: GitHub Release
+    runs-on: ubuntu-latest
+    needs: [verify, validate-test, validate-quality, validate-dependencies]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.RELEASE_REF }}
+          fetch-depth: 0
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Extract release notes from CHANGELOG
+        run: bash .github/scripts/extract-release-notes.sh
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/create-github-release.sh

@@ -1,0 +1,79 @@
+[
+  {
+    "name": "approval record",
+    "input": {
+      "tenant_id": "6f1c2a9e-3b7d-4e21-9a55-0c4d8e7f1a23",
+      "deliverable_id": "2a7c9e1f-4b3d-4c8a-9f6e-1d0b2c3a4e5f",
+      "state": "approved",
+      "role_level": 3,
+      "approved_at": "2026-12-11T09:30:00Z"
+    },
+    "canonical": "{\"approved_at\":\"2026-12-11T09:30:00Z\",\"deliverable_id\":\"2a7c9e1f-4b3d-4c8a-9f6e-1d0b2c3a4e5f\",\"role_level\":3,\"state\":\"approved\",\"tenant_id\":\"6f1c2a9e-3b7d-4e21-9a55-0c4d8e7f1a23\"}",
+    "sha256": "7ef43356f79806e96f0861a9567723031cbd2aa3b2a65e5b297eb0e796e8b211"
+  },
+  {
+    "name": "key order and nesting",
+    "input": {
+      "b": [
+        3,
+        1,
+        2
+      ],
+      "a": {
+        "z": true,
+        "y": null,
+        "x": "v"
+      },
+      "c": ""
+    },
+    "canonical": "{\"a\":{\"x\":\"v\",\"y\":null,\"z\":true},\"b\":[3,1,2],\"c\":\"\"}",
+    "sha256": "267a51442a1d98eca273115fa5a9a6140beb5938f0f0189d3a847725e5b0262f"
+  },
+  {
+    "name": "numbers",
+    "input": [
+      0,
+      -0,
+      1,
+      1.5,
+      100000,
+      1e21,
+      1e-7,
+      123456789012345,
+      0.1,
+      4.5,
+      2e-3
+    ],
+    "canonical": "[0,0,1,1.5,100000,1e+21,1e-7,123456789012345,0.1,4.5,0.002]",
+    "sha256": "2971b47c0070a111af3a91b8fcc0a2d2b97ddb2ee3e8abb9e1280c2543d4e5c8"
+  },
+  {
+    "name": "unicode and escapes",
+    "input": {
+      "s": "café € \"q\" \\ \n\t",
+      "€": 1,
+      "a": 2
+    },
+    "canonical": "{\"a\":2,\"s\":\"café € \\\"q\\\" \\\\ \\n\\t\",\"€\":1}",
+    "sha256": "3fdd0ae231a689dfaccb3046ae21ddb451e834d399b494d9daa66348d657f1f5"
+  },
+  {
+    "name": "integers at the 2^53 edge",
+    "input": {
+      "max": 9007199254740991,
+      "min": -9007199254740991
+    },
+    "canonical": "{\"max\":9007199254740991,\"min\":-9007199254740991}",
+    "sha256": "63546eb60913dcb1cdd5118f7bf4885beed344af930c8a9d5f38fad243fd4819"
+  },
+  {
+    "name": "empty containers",
+    "input": {
+      "o": {},
+      "a": [],
+      "s": ""
+    },
+    "canonical": "{\"a\":[],\"o\":{},\"s\":\"\"}",
+    "sha256": "c127f9b3c6f4233b3976f8e2d54486ab15f9a46cfa50fc14ae6d0787d1ac2917"
+  }
+]

@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant A as Adopter service
+    participant S as platform-sealing
+    participant K as OpenBao transit
+    participant T as Timestamp service
+    A->>S: Record(ctx, tenant, value)
+    S->>S: canonical = RFC 8785(value)
+    S->>S: digest = SHA-256(canonical), at = clock.Now().UTC()
+    S->>K: sign(digest, key_version=CurrentVersion)
+    K-->>S: signature, key_version
+    S->>T: RFC 3161 request over SHA-256(signature), nonce
+    T-->>S: granted reply + token
+    S->>S: check imprint, nonce, chain to trust bundle
+    S-->>A: Seal with Version, Canonical, Hash, Signature, KeyVersion, Token, TSAProfile, SealedAt
+    A->>A: store Seal in its own transaction
