@@ -6,7 +6,7 @@ The platform's shared **sealing library**: the system of record for how a Go ser
 **Module:** `go 1.27.0` directive · `toolchain go1.27.5` · private module · **never deployed**: adopters import `pkg/`, and the only artefact is the Go module version a tag publishes
 **Design:** [`docs/lld/platform-sealing-lld.md`](docs/lld/platform-sealing-lld.md) (rev 1.12); where the code differs, [Appendix B of the LLD](docs/lld/platform-sealing-lld.md#appendix-b--implementation-delta-report) says how, and once code lands, code and tests win. Layering is `core ← adapter ← pkg`; only three adapters open network connections. Logs, metrics and traces go through `platform-gincommon` only.
 
-> **Status:** `v0.1.0` in development, **not tagged**. [ARCHITECTURE.md](ARCHITECTURE.md) has the status table of what exists. Not yet: the golden fixtures from the Tender Service's output (LLD §14.3), which are run before Tender adopts the library (delta #50).
+> **Status:** `v0.1.0` (2026-12-12). [ARCHITECTURE.md](ARCHITECTURE.md) has the status table of what exists. Not yet: the golden fixtures from the Tender Service's output (LLD §14.3), which are run before Tender adopts the library (delta #50).
 
 ---
 
@@ -437,7 +437,7 @@ SemVer over `pkg/*` ([VERSIONING.md](VERSIONING.md)); history in [CHANGELOG.md](
 
 | Version | Status | `go get` |
 |---|---|---|
-| `v0.1.0` | In development, **not tagged** | not yet available |
+| `v0.1.0` | Current (2026-12-12) | `go get github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing@v0.1.0` (`GOPRIVATE` set) |
 
 ### Cutting a release
 

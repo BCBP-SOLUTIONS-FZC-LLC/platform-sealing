@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Repo Is
 
-`platform-sealing` is a **private Go shared library** (module: `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing`, `go 1.27.0` directive with `toolchain go1.27.5`, `v0.1.0` in development, **not tagged**). It seals records and PDFs for Platform services: a record is canonicalised (RFC 8785), signed with the tenant's **OpenBao transit** key and timestamped by an **RFC 3161** authority; a PDF gets a PAdES-B-T signature (`digitorus/pdfsign`) and is extended to **PAdES-B-LT** by the external EU DSS augmenter `platform-pades-augmenter` (not ours). Verification is **offline**.
+`platform-sealing` is a **private Go shared library** (module: `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing`, `go 1.27.0` directive with `toolchain go1.27.5`, `v0.1.0`). It seals records and PDFs for Platform services: a record is canonicalised (RFC 8785), signed with the tenant's **OpenBao transit** key and timestamped by an **RFC 3161** authority; a PDF gets a PAdES-B-T signature (`digitorus/pdfsign`) and is extended to **PAdES-B-LT** by the external EU DSS augmenter `platform-pades-augmenter` (not ours). Verification is **offline**.
 
 It is **never deployed**: adopters import `pkg/`, and the only artefact is the Go module version a tag publishes. Consumers must set `GOPRIVATE=github.com/BCBP-SOLUTIONS-FZC-LLC/*`.
 
@@ -127,9 +127,9 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 
 `docs/test-matrix.md` maps SL-INV-1 to 13 and the LLD §14.5 tests to the tests that pin them. Gate: **≥ 98%** in `pkg/` (without `pkg/sealtest`, delta #59) and `internal/core/` (currently 98.6% and 98.2%).
 
-## Current Status (2026-12-11)
+## Current Status (2026-12-12)
 
-- `v0.1.0` is in development and **not tagged**; the user has not asked to tag it. Phase 0 is done. Phase 1 (adoption) waits on the Tender Service.
+- `v0.1.0` is the first release (2026-12-12); a maintainer creates the tag, never Claude or automation. Phase 0 is done. Phase 1 (adoption) waits on the Tender Service.
 - Implemented: record seal and verify, anchor, `SealPDF` and `VerifyPDF`, transit, TSA and augment clients, `sealtest`, `config.FromEnv`, `Probe`, metrics and spans through platform-gincommon v2.10.1, byte-compat fixtures, the OpenBao integration suite and the e2e suite (11 tests, all passing against the real augmenter), the production-readiness hardening (delta #56).
 - Not yet: golden fixtures from Tender's own output (delta #50, extraction validation before Tender adopts); an SL-R-1 repeat on real Tender output; Kubernetes-auth against a real cluster; an OpenBao PKI as the real PKI; ratification of the `platform_sealing_*` metrics (governance); the #31 CRL rule.
 - The pipeline, hooks, Makefile and docs follow platform-gincommon's layout. The pipeline has run on PR #1 (`chore/pipeline-docs-and-hardening`) and all jobs pass: test with the 98% gate, fuzz smoke, quality, Trivy and the consumer smoke test. The manual E2E workflow has not run on GitHub; `GO_PRIVATE_TOKEN` may lack read access to the augmenter repository for it. PR #1 is not merged.

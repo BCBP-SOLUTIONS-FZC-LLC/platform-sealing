@@ -54,14 +54,14 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md#dependency-pinning-policy-sl-oq-10). The
 
 | Version | Status | Go module | Supported until |
 |---------|--------|-----------|-----------------|
-| `v0.1.x` | In development, **not tagged** | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` | Active |
-| `< v0.1.0` | n/a | n/a | No tagged releases |
+| `v0.1.x` | Current: `v0.1.0` (2026-12-12) | `github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing` | Active |
+| `< v0.1.0` | n/a | n/a | No earlier releases |
 
 While the module is `v0.x`, only the latest minor is supported. After `v1.0.0`, when a new **MAJOR** line ships the previous major receives **security fixes only** for a period defined by the platform team.
 
 ## Consume a release
 
-Pin in your service `go.mod` (once a version is tagged):
+Pin in your service `go.mod`:
 
 ```bash
 go get github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing@v0.1.0

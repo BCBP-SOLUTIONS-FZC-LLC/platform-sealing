@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-> **Versioning:** the first release will be `v0.1.0`, a `v0` minor in which the Go API may still change. The sealed formats (canonical bytes, `Seal` and `Anchor` JSON, the PAdES profile, the mark geometry, the `Contact` canonicalisation) are frozen from that release. **Nothing is tagged yet**: move these entries into a `## [0.1.0] - YYYY-MM-DD` section when a maintainer tags it (`release.yml` refuses a tag without one).
+### Not yet
+
+- Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).
+- Governance ratification of the `platform_sealing_*` metrics (delta #35, status `proposed` in the central registry).
+
+## [0.1.0] - 2026-12-12
+
+> **Versioning:** the first release: a `v0` minor in which the Go API may still change. The sealed formats (canonical bytes, `Seal` and `Anchor` JSON, the PAdES profile, the mark geometry, the `Contact` canonicalisation) are frozen from this release (`test/contract` pins them).
 
 ### Added
 
@@ -26,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Byte-compat fixtures** frozen at v0.1.0: canonical vectors, `Seal` and `Anchor` JSON, signed revision of the sealed Tender sample PDFs (LLD §14.3 item 2, SL-P5; delta #54).
 - **Build and CI:** a Makefile in the layout of the IAM services (`help`, `ci`, `race`, `cover`, `build`, `godoc`, `e2e-clean`); pre-commit and pre-push git hooks; a pipeline in the layout of platform-gincommon (reusable `validate-test` and `validate-quality`, `release`, `changelog-check`, PR summary, templates, `CODEOWNERS`) and a manual E2E workflow.
 - **Docs:** `ARCHITECTURE.md`, `README.md`, `CONTRIBUTING.md`, `VERSIONING.md`, `SECURITY.md` and this file in the layout of platform-gincommon's; four more diagrams under `docs/architecture/mermaid`.
+- **OWASP Dependency-Check** in CI and the release gate (`validate-dependencies.yml`, `.github/scripts/dependency-check.sh`): the CLI at a pinned version and SHA-256, the experimental Go analyzer on the root `go.mod`, blocking at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml` (reason, owner, expiry). Needs the secret `NVD_API_KEY`. Trivy and govulncheck stay the primary gates.
+- **The e2e stack uses the published augmenter image** (`ghcr.io/bcbp-solutions-fzc-llc/platform-pades-augmenter:latest`, `linux/amd64`; `AUGMENTER_IMAGE` overrides) with `AUGMENTER_PKI_ALLOW_PLAIN_HTTP` and `AUGMENTER_QUEUE_WAIT` set for the test stack; `test/e2e/README.md` lists them. 11 of 11 e2e tests pass.
 
 ### Changed
 
@@ -55,16 +64,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **New refusals, so stored evidence can be affected:** `CheckSealingLeaf` refuses a leaf whose extended key usage is only serverAuth, codeSigning, timeStamping or OCSPSigning (any other or unknown purpose passes); the TSA, augmenter and `pades.New` URLs refuse credentials (delta #58).
 - **Accepted limits, recorded in LLD Appendix B #58:** record seals carry no certificate and no TSA revocation evidence; `Contact` is bounded by the PDF size cap; pdfsign's own timestamp request follows its own redirect and size rules.
 
-### Not yet
-
-- Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).
-- Governance ratification of the `platform_sealing_*` metrics (delta #35, status `proposed` in the central registry).
-
-<!--
-  Link references. No version is tagged yet, so [Unreleased] points at the
-  commit history. When v0.1.0 is tagged, add:
-    [0.1.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/releases/tag/v0.1.0
-  and point [Unreleased] at compare/v0.1.0...HEAD.
--->
-
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/commits/main
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/releases/tag/v0.1.0
