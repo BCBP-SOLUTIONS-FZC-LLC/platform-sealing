@@ -454,12 +454,13 @@ Six workflow files; shell logic lives in `.github/scripts/`; every action is pin
 
 - **`ci.yml`**: orchestrator (push and PR to `main`, skipping Markdown and Mermaid-only commits): `validate-test` ∥ `validate-quality`; then `trivy` (CVE scan of the module graph, with SARIF and a CycloneDX SBOM) ∥ `smoke` (a consumer module outside this one builds the public packages and checks that every constructor fails closed); then `pr-summary` on pull requests. There is no image build or push: the library ships no image.
 - **`validate-test.yml`** (reusable): `make mod-verify` → `make test-ci` (unit + contract + integration, `-race`, merged coverage, the 98% gate) → upload coverage; plus a fuzz-smoke job.
+- **`validate-dependencies.yml`** (reusable): OWASP Dependency-Check on the root `go.mod` (CLI at a pinned version and SHA-256, experimental Go analyzer), blocking at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml` (reason, owner, expiry); needs the secret `NVD_API_KEY` and fails without it, by design. Trivy and govulncheck stay the primary gates.
 - **`validate-quality.yml`** (reusable): toolchain pin → module verify → HTML-escape guard → `gofmt` → tidy drift in the three modules → vet → lint (golangci-lint + arch-lint + import checks) → docs-check → `metrics-lint` → `govulncheck`.
 - **`changelog-check.yml`**: PRs touching `internal/`, `pkg/` or `go.mod` must update `CHANGELOG.md`.
 - **`release.yml`** (`v*` tags or manual): `verify` → the CI gates at the tag → `GitHub Release`.
 - **`e2e.yml`** (manual): builds the augmenter image from its repository and runs `make test-e2e`.
 
-**Required repository secrets:** `GO_PRIVATE_TOKEN` (reads the private modules), and for `e2e.yml` read access to the augmenter repository. `CI_REPO_READ_TOKEN` is optional; the default token is used without it.
+**Required repository secrets:** `GO_PRIVATE_TOKEN` (reads the private modules), `NVD_API_KEY` (a free NVD key; `validate-dependencies.yml` fails without it), and for `e2e.yml` read access to the augmenter repository. `CI_REPO_READ_TOKEN` is optional; the default token is used without it.
 
 ---
 

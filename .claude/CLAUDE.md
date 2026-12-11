@@ -153,14 +153,15 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | push/PR to `main` (skips Markdown and diagram-only changes) | `validate-test` ∥ `validate-quality`; then `trivy` (CVE scan of the module graph, SARIF, SBOM) ∥ `smoke` (a consumer module outside this one, `.github/scripts/consumer-smoke.sh`) after `validate-test`; then `pr-summary` on PRs. No image jobs: the library ships none |
+| `ci.yml` | push/PR to `main` (skips Markdown and diagram-only changes) | `validate-test` ∥ `validate-quality` ∥ `validate-dependencies` (OWASP Dependency-Check); then `trivy` (CVE scan of the module graph, SARIF, SBOM) ∥ `smoke` (a consumer module outside this one, `.github/scripts/consumer-smoke.sh`) after `validate-test`; then `pr-summary` on PRs. No image jobs: the library ships none |
 | `validate-test.yml` (reusable) | called by `ci.yml`, `release.yml` | `make mod-verify`, `make test-ci` (race, coverage, the 98% gate), coverage upload, fuzz smoke |
+| `validate-dependencies.yml` (reusable) | called by `ci.yml`, `release.yml` | OWASP Dependency-Check on the root `go.mod` (`.github/scripts/dependency-check.sh`, CVSS ≥ 7, suppressions in `config/dependency-check-suppressions.xml`); needs `NVD_API_KEY` |
 | `validate-quality.yml` (reusable) | called by `ci.yml`, `release.yml` | toolchain pin, mod verify, HTML-escape guard, gofmt, tidy drift (3 modules), vet, lint + arch-lint, docs-check, metrics-lint, govulncheck |
 | `changelog-check.yml` | PR touching `internal/`, `pkg/`, `go.mod` | `CHANGELOG.md` must change |
 | `release.yml` | `v*` tags or manual | verify tag (on `main`, HEAD) and CHANGELOG section → gates at the tag → GitHub Release. **It does not create the tag** |
 | `e2e.yml` | manual only | builds the augmenter image from its repository, runs `make test-e2e` |
 
-Required secret: `GO_PRIVATE_TOKEN` (private modules). Shell logic lives in `.github/scripts/`; actions are pinned to commit SHAs. Dependabot is disabled (`.github/dependabot.yml.disabled`).
+Required secrets: `GO_PRIVATE_TOKEN` (private modules) and `NVD_API_KEY` (Dependency-Check). Shell logic lives in `.github/scripts/`; actions are pinned to commit SHAs. Dependabot is disabled (`.github/dependabot.yml.disabled`).
 
 ## Extending the Library
 

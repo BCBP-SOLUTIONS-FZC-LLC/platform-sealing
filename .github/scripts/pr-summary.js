@@ -16,6 +16,7 @@ const rows = [
   ['Tests, race detector, contract fixtures, fuzz smoke', 'validate-test'],
   ['Coverage ≥ 98% (pkg/ without sealtest, internal/core/)', 'validate-test'],
   ['Code quality, arch-lint, observability standard, vulnerabilities', 'validate-quality'],
+  ['OWASP Dependency-Check (CVSS ≥ 7)', 'validate-dependencies'],
   ['Trivy CVE scan (module graph)', 'trivy'],
   ['Consumer smoke test (public API from outside the module)', 'smoke'],
 ];

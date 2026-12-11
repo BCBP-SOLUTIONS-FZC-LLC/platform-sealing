@@ -7,9 +7,9 @@
 # its image, binaries and signing: platform-sealing is a library, so the tag
 # itself is the artefact that consumers `go get`.
 #
-#   verify ──┬─► validate-test ────┐
-#            │                     ├──► publish
-#            └─► validate-quality ─┘
+#   verify ──┬─► validate-test ──────────┐
+#            ├─► validate-quality ───────┼──► publish
+#            └─► validate-dependencies ──┘
 #
 # Nothing is published until every gate has passed at the tagged commit.
 #
@@ -93,11 +93,20 @@ jobs:
     with:
       ref: ${{ github.event.inputs.tag || github.ref }}
 
+  # ── same as ci.yml ────────────────────────────────────────────────────────
+  validate-dependencies:
+    name: Validate / Dependencies
+    needs: verify
+    uses: ./.github/workflows/validate-dependencies.yml
+    secrets: inherit
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+
   # ── release-only: the GitHub Release consuming services see ──────────────
   publish:
     name: GitHub Release
     runs-on: ubuntu-latest
-    needs: [verify, validate-test, validate-quality]
+    needs: [verify, validate-test, validate-quality, validate-dependencies]
     timeout-minutes: 10
     permissions:
       contents: write
