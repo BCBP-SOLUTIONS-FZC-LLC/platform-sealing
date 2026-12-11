@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`IsRetryable` no longer retries `augment_invalid`:** an `ErrSealingUnavailable` with reason `augment_invalid` (the augmenter refused the PDF with `bad_input`, including 413 for a PDF over its limit, or its output failed the §7.5.3 checks) is not retryable, as LLD §16 says. Other `ErrSealingUnavailable` reasons still are. The kind and reason are unchanged.
 - **HTTP 429 is retried like a 5xx** in the transit client, the TSA adapter and the augment adapter, instead of failing at once (delta #56).
 - **The transit certificate-chain cache is bounded** (4096 entries; expired leaves are evicted first, then least recently used) instead of growing with every tenant and key version.
 - **The byte-compat golden for object-stream PDFs no longer flakes:** the xref-stream data varies per run and is masked (delta #54).

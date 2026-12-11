@@ -704,8 +704,10 @@ func TestE2E_AugmenterSizeLimit(t *testing.T) {
 		t.Fatal("output for a PDF over the augmenter's limit")
 	}
 	wantKind(t, err, sealerr.ErrSealingUnavailable, sealerr.ReasonAugmentInvalid)
-	// Not asserted: IsRetryable is true for every ErrSealingUnavailable, including this one, although the §16 table
-	// says "no retry" for augment_invalid. Recorded as a finding in the Phase report, not fixed here.
+	// §16: no retry for augment_invalid (the same PDF would be refused again).
+	if sealerr.IsRetryable(err) {
+		t.Fatal("an augmenter refusal of the PDF must not be retryable")
+	}
 	// the augmenter is still healthy afterwards
 	if _, err := sealPDF(t, tn); err != nil {
 		t.Fatalf("after the refusal: %v", err)

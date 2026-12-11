@@ -122,6 +122,7 @@ func TestSealerr_IsRetryable(t *testing.T) {
 		want bool
 	}{
 		{"sealing unavailable", sealerr.New(sealerr.ErrSealingUnavailable, sealerr.ReasonKeyService, nil), true},
+		{"augment invalid is not retried", sealerr.New(sealerr.ErrSealingUnavailable, sealerr.ReasonAugmentInvalid, nil), false},
 		{"timestamp unavailable", sealerr.New(sealerr.ErrTimestampUnavailable, sealerr.ReasonTimestampUnreachable, nil), true},
 		{"revocation unavailable", sealerr.New(sealerr.ErrRevocationUnavailable, sealerr.ReasonAugmenterUnavailable, nil), true},
 		{"invalid input", sealerr.New(sealerr.ErrInvalidInput, sealerr.ReasonInvalidInput, nil), false},

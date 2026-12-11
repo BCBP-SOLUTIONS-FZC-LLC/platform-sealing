@@ -122,11 +122,15 @@ func ReasonOf(err error) string {
 
 // IsRetryable reports whether the caller may retry the whole operation:
 // the three *Unavailable kinds, and a verification failure whose reason is
-// ReasonKeyUnavailable (an outage, not tampering).
+// ReasonKeyUnavailable (an outage, not tampering). The one exception is an
+// ErrSealingUnavailable with ReasonAugmentInvalid: the augmenter refused the
+// PDF (bad_input, including 413) or returned output that failed the checks, and
+// the same request would be refused again (LLD §16: "no retry").
 func IsRetryable(err error) bool {
 	switch {
-	case errors.Is(err, ErrSealingUnavailable),
-		errors.Is(err, ErrTimestampUnavailable),
+	case errors.Is(err, ErrSealingUnavailable):
+		return ReasonOf(err) != ReasonAugmentInvalid
+	case errors.Is(err, ErrTimestampUnavailable),
 		errors.Is(err, ErrRevocationUnavailable):
 		return true
 	case errors.Is(err, ErrVerification):
