@@ -14,7 +14,8 @@ Diagrams below come from `docs/architecture/mermaid/*.mmd` and are embedded byte
 | `sealtest`: test CA, TSA, transit over TLS, OCSP/CRL, PDF, augmenter | Implemented |
 | Metrics, spans, `sealing.InitMetrics` (§11) | Implemented. The `platform_sealing_*` metrics stay disabled until governance ratifies them (delta #35) |
 | `transit` and `tsa` adapters and packages, `pdfsign` wrapper, `pades.PDFSealer` (`SealPDF`), `transit.NewArchiveKeySource`, `sealing.Probe`, `config.FromEnv` | Implemented |
-| Golden fixtures from Tender's code, and the byte-compat frozen fixtures (§14.3) | **Not yet:** extraction validation before Tender adopts the library (delta #50) |
+| Byte-compat fixtures of the library's own output (§14.3 item 2) | Implemented (delta #54) |
+| Golden fixtures from Tender's code (§14.3 item 1) | **Not yet:** extraction validation before Tender adopts the library (delta #50) |
 
 ## Package layout (LLD §3)
 

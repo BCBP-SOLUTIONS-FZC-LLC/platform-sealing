@@ -12,7 +12,7 @@ Audit of LLD §9 (SL-INV-1 to 13) and §14.5 against the tests in `test/`. "Gate
 | SL-INV-4 one key version per operation | `TestVerify_UsesRecordedKeyVersion`, `TestRecord_Success` (version that signed is returned) | Covered: `TestPDF_PinsKeyVersion`, `TestPDF_RotationWithoutChainUsesPrevious` |
 | SL-INV-5 only digests leave | `TestSeal_OnlyDigestLeaves`, `TestRecord_Success` | Covered, including the wire: the fake transit sees one 32-byte prehashed input per seal (`TestPDF_SealAndVerify`) |
 | SL-INV-6 no private key in process memory | `TestInvariant_NoPrivateKeyInLibrary` (static: no `PrivateKey` or `crypto.Signer` outside `pkg/sealtest`) | Covered |
-| SL-INV-7 mark placement | `TestPDF_MarkPlacement` | Covered against the fakes. Byte equality with Tender output gated: golden fixtures |
+| SL-INV-7 mark placement | `TestPDF_MarkPlacement` | Covered: `TestPDF_MarkPlacement`, and the frozen signed revision (`TestByteCompat_SignedRevision`, delta #54). Equality with Tender's own output gated: golden fixtures |
 | SL-INV-8 recorded TSA profile is the one used | `TestPades_VerifyPDF_Good` (profile reported) | Covered: `TestPDF_TimestampReverified` |
 | SL-INV-9 PDF signer is the tenant's key | `TestVerifyPDF_ForeignCertRejected`, `TestPades_VerifyPDF_Key` | Covered: `TestPDF_ChainSourceIsNotTrusted` |
 | SL-INV-10 every timestamp covers what it claims | `TestVerify_ImprintIsSHA256OfSignature`, `TestVerify_TokenRules`, `TestVerifyAnchor`, `TestPDF_TimestampImprintChecked` (seal time, in `pdfsign`) | Covered. A PDF-level verify test with a wrong-imprint token is not possible without building a CMS by hand; the check is the same `CheckToken` call |
@@ -40,3 +40,7 @@ Two canonical names differ from the LLD list by being split or merged: `TestVeri
 ## End-to-end
 
 `make test-e2e` (`test/e2e`, delta #52) runs `TestE2E_SealPDFThroughRealAugmenter`, `TestE2E_RecordSealAndVerify`, `TestE2E_Rotation`, `TestE2E_CertificateStates`, `TestE2E_Probe`, `TestE2E_Outages` and `TestE2E_OfflineVerification` against real OpenBao and the real augmenter. Not part of `test-ci`.
+
+## Byte-compat (`test/contract`, delta #54)
+
+`TestByteCompat_CanonicalVectors`, `TestByteCompat_SealJSON` and `TestByteCompat_SignedRevision` freeze the library's output at v0.1.0. They are part of `make test-ci`.

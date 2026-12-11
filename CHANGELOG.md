@@ -20,7 +20,9 @@ All notable changes. Format: Keep a Changelog; SemVer (see VERSIONING.md).
 - `sealing.Probe`, `pkg/config.FromEnv` and `FromLookup` (LLD §5.9, §12).
 - Integration suite against an OpenBao container (`-tags=integration`) and an end-to-end suite with the real augmenter and the Sigstore timestamp authority in `docker-compose.yaml` (`make test-e2e`).
 
+- Byte-compat fixtures frozen at v0.1.0: canonical vectors, `Seal` and `Anchor` JSON, signed revision of the sealed Tender sample PDFs (LLD §14.3 item 2, SL-P5).
+
 ### Not yet
 
-- Golden fixtures from the Tender Service and the frozen byte-compat fixtures (LLD §14.3): extraction validation before Tender adopts the library (delta #50).
+- Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).
 - Span attributes `key_version` and `outcome` (delta #37) and ratification of the `platform_sealing_*` metrics (delta #35): owner decisions.
