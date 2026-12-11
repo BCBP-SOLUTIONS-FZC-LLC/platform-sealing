@@ -67,6 +67,8 @@ type options struct {
 	logger gincommon.Logger
 	clock  seal.Clock
 	bundle *trust.Bundle
+	// noBundle is WithoutSigningBundle: the caller chose to run without one.
+	noBundle bool
 }
 
 // WithLogger sets the platform-gincommon logger. Nothing secret is logged. A
@@ -89,10 +91,16 @@ func WithClock(c seal.Clock) Option {
 }
 
 // WithSigningBundle sets the signing bundle every sealing certificate must
-// chain to (§4.4). It is mandatory in staging and prod; without it only the
-// certificate's validity and key are checked.
+// chain to (§4.4). New requires it unless WithoutSigningBundle is given.
 func WithSigningBundle(b *trust.Bundle) Option {
 	return func(o *options) { o.bundle = b }
+}
+
+// WithoutSigningBundle lets New run with no signing bundle, so a certificate's
+// validity and key are checked but not its chain. For local development only:
+// it is never inferred from the address (delta #57).
+func WithoutSigningBundle() Option {
+	return func(o *options) { o.noBundle = true }
 }
 
 // Client implements seal.Signer, seal.ChainSource and seal.PublicKeySource. It
@@ -184,6 +192,9 @@ func New(cfg Config, opts ...Option) (*Client, error) {
 	}
 	if o.bundle != nil && o.bundle.Roots == nil {
 		return bad("the signing bundle has no roots")
+	}
+	if o.bundle == nil && !o.noBundle {
+		return bad("a signing bundle is required (WithoutSigningBundle is for local development only)")
 	}
 	return &Client{c: adapter.New(ac)}, nil
 }

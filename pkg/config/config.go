@@ -98,8 +98,16 @@ func FromLookup(lookup func(string) (string, bool)) (*Settings, error) {
 	} else {
 		tsaBundle = r.bundle("TSA_TRUST_BUNDLE_ROOTS_FILE", tsaRoots, tsaInter)
 	}
+	allowNoSigning := r.boolean("SEALING_ALLOW_NO_SIGNING_BUNDLE")
 	if roots := r.str("SEALING_TRUST_BUNDLE_ROOTS_FILE"); roots != "" {
 		sealBundle = r.bundle("SEALING_TRUST_BUNDLE_ROOTS_FILE", roots, r.str("SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE"))
+	} else if !allowNoSigning {
+		r.fail("SEALING_TRUST_BUNDLE_ROOTS_FILE", "is required (SEALING_ALLOW_NO_SIGNING_BUNDLE=true is for local development only)")
+	}
+	if sealBundle != nil && allowNoSigning {
+		s.Warnings = append(s.Warnings, "SEALING_ALLOW_NO_SIGNING_BUNDLE is ignored: SEALING_TRUST_BUNDLE_ROOTS_FILE is set")
+	} else if allowNoSigning {
+		s.Warnings = append(s.Warnings, "SEALING_ALLOW_NO_SIGNING_BUNDLE is set: the signer chain of a seal is not checked (local development only)")
 	}
 	s.TSA.Bundle = tsaBundle
 
@@ -115,10 +123,10 @@ func FromLookup(lookup func(string) (string, bool)) (*Settings, error) {
 	if tsaBundle != nil {
 		s.TSATrust = map[seal.TSAProfile]seal.TSATrust{seal.TSAPlatform: {Bundle: tsaBundle, PolicyOIDs: oids}}
 	}
-	s.Verify = pades.VerifyOptions{TSA: s.TSATrust, SigningBundle: sealBundle}
+	s.Verify = pades.VerifyOptions{TSA: s.TSATrust, SigningBundle: sealBundle, AllowNoSigningBundle: allowNoSigning}
 
 	s.Pades = pades.Config{
-		TSAURL: url, TSAMeshMTLS: mesh, TSAPolicyOID: policy, TSABundle: tsaBundle, SigningBundle: sealBundle,
+		TSAURL: url, TSAMeshMTLS: mesh, TSAPolicyOID: policy, TSABundle: tsaBundle, SigningBundle: sealBundle, AllowNoSigningBundle: allowNoSigning,
 		MaxClockSkew: skew, SealTimeout: r.duration("SEALING_SEAL_TIMEOUT"),
 	}
 	if n := r.integer("SEALING_MAX_PDF_BYTES"); n != 0 {

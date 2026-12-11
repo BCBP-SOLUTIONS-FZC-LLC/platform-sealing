@@ -54,9 +54,13 @@ type Config struct {
 	TSAPolicyOID string
 	// TSABundle is the timestamp bundle (§4.4): required.
 	TSABundle *trust.Bundle
-	// SigningBundle is the signing bundle (§4.4). Nil only in local
-	// environments, where the signer chain is then not checked.
+	// SigningBundle is the signing bundle (§4.4). It is required unless
+	// AllowNoSigningBundle is set.
 	SigningBundle *trust.Bundle
+	// AllowNoSigningBundle lets New accept a nil SigningBundle, in which case
+	// the signer chain of a seal is not checked. For local development only: it
+	// is never inferred from an address (delta #57).
+	AllowNoSigningBundle bool
 	// MaxClockSkew bounds the token's genTime against the local clock; 0 means 5 min.
 	MaxClockSkew time.Duration
 }
@@ -111,8 +115,7 @@ type PDFSealer struct {
 // sealerr.ErrConfig: a nil signer, chain source or augmenter; an unusable TSA
 // URL (http needs TSAMeshMTLS unless the host is loopback); a missing timestamp
 // bundle or policy OID, or one that does not parse; a negative duration; and a
-// missing signing bundle unless the TSA host is loopback (a local environment,
-// delta #39).
+// missing signing bundle unless AllowNoSigningBundle is set (delta #57).
 func New(s seal.Signer, c seal.ChainSource, a Augmenter, cfg Config, opts ...Option) (*PDFSealer, error) {
 	bad := func(format string, args ...any) (*PDFSealer, error) {
 		return nil, sealerr.New(sealerr.ErrConfig, "", fmt.Errorf("pades: "+format, args...))
@@ -165,10 +168,10 @@ func New(s seal.Signer, c seal.ChainSource, a Augmenter, cfg Config, opts ...Opt
 		return bad("the signing bundle has no roots")
 	case cfg.SigningBundle != nil:
 		p.sign = &pdf.Trust{Roots: cfg.SigningBundle.Roots, Intermediates: cfg.SigningBundle.Intermediates}
-	case !local:
-		return bad("a signing bundle is required outside local environments")
+	case !cfg.AllowNoSigningBundle:
+		return bad("a signing bundle is required (AllowNoSigningBundle is for local development only)")
 	case p.opts.logger != nil:
-		p.opts.logger.Warn("pades: no signing bundle: the signer chain of a seal is not checked (local environment)", nil)
+		p.opts.logger.Warn("pades: no signing bundle: the signer chain of a seal is not checked (AllowNoSigningBundle)", nil)
 	}
 	if p.cfg.SealTimeout == 0 {
 		p.cfg.SealTimeout = defaultSealTimeout

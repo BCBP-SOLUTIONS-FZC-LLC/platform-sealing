@@ -314,9 +314,14 @@ func TestPDF_Config_Refused(t *testing.T) {
 	}
 	// Local development: a loopback TSA needs no signing bundle; mesh http works with the flag.
 	local := good
-	local.SigningBundle = nil
+	local.SigningBundle, local.AllowNoSigningBundle = nil, true
 	if _, err := pades.New(e.keys, e.keys, ac, local); err != nil {
 		t.Errorf("local without a signing bundle: %v", err)
+	}
+	// Without the explicit flag a nil bundle is refused, even for a loopback TSA (delta #57).
+	local.AllowNoSigningBundle = false
+	if _, err := pades.New(e.keys, e.keys, ac, local); !errors.Is(err, sealerr.ErrConfig) {
+		t.Errorf("loopback TSA must not imply local mode: %v", err)
 	}
 	mesh := good
 	mesh.TSAURL, mesh.TSAMeshMTLS = "http://tsa.internal/api/v1/timestamp", true
@@ -355,7 +360,7 @@ func TestPDF_Config_LoopbackNames(t *testing.T) {
 	t.Parallel()
 	e := newSealEnv(t, sealEnvOpts{})
 	for host, ok := range map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]": true, "10.0.0.5": false, "tsa.example": false} {
-		cfg := pades.Config{TSAURL: "http://" + host + ":3318/ts", TSAPolicyOID: e.tsa.Policy, TSABundle: e.ca.TSABundle}
+		cfg := pades.Config{TSAURL: "http://" + host + ":3318/ts", TSAPolicyOID: e.tsa.Policy, TSABundle: e.ca.TSABundle, AllowNoSigningBundle: true}
 		_, err := pades.New(e.keys, e.keys, e.augClient(t), cfg)
 		if ok != (err == nil) {
 			t.Errorf("pades %s: %v", host, err)

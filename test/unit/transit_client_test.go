@@ -143,7 +143,7 @@ func TestTransit_Config_Refused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg := transitConfig(t, f)
 			mod(&cfg)
-			c, err := transit.New(cfg)
+			c, err := transit.New(cfg, transit.WithoutSigningBundle())
 			if c != nil || !errors.Is(err, sealerr.ErrConfig) {
 				t.Fatalf("want ErrConfig, got %v %v", c, err)
 			}
@@ -152,6 +152,10 @@ func TestTransit_Config_Refused(t *testing.T) {
 	if _, err := transit.New(transitConfig(t, f), transit.WithSigningBundle(&trust.Bundle{})); !errors.Is(err, sealerr.ErrConfig) {
 		t.Fatalf("a signing bundle without roots: %v", err)
 	}
+	// No bundle and no explicit opt-out is refused, whatever the address (delta #57).
+	if _, err := transit.New(transitConfig(t, f)); !errors.Is(err, sealerr.ErrConfig) {
+		t.Fatalf("no signing bundle: %v", err)
+	}
 	// No call to OpenBao at construction (§6.2): the fake saw nothing.
 	if f.Logins() != 0 || len(f.SignRequests()) != 0 {
 		t.Fatal("New called OpenBao")
@@ -159,7 +163,7 @@ func TestTransit_Config_Refused(t *testing.T) {
 	// A good config, with the caller's own client and no CA file, is accepted.
 	cfg := transitConfig(t, f)
 	cfg.CAFile, cfg.HTTPClient = "", f.HTTPClient
-	if _, err := transit.New(cfg); err != nil {
+	if _, err := transit.New(cfg, transit.WithoutSigningBundle()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -244,7 +248,7 @@ func plainClient(t testing.TB, addr string, retries int) *transit.Client {
 	c, err := transit.New(transit.Config{
 		Addr: addr, Mount: "m", SealingKeyTemplate: "k-{tenant_id}", ChainPathTemplate: "kv/{tenant_id}",
 		TokenFile: writeFile(t, "token", []byte("tok")), Timeout: time.Second, Retries: retries,
-	})
+	}, transit.WithoutSigningBundle())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +485,7 @@ func TestTransit_Chain_Rules(t *testing.T) {
 		ca := sealtest.NewCA(t)
 		f := sealtest.NewTransit(t, ca)
 		f.WriteChain(tenantT, 1, sealtest.ChainOptions{Untrusted: true})
-		c, err := transit.New(transitConfig(t, f)) // local development: no bundle
+		c, err := transit.New(transitConfig(t, f), transit.WithoutSigningBundle()) // local development: no bundle
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -635,7 +639,7 @@ func TestTransit_ErrorsHoldNoToken(t *testing.T) {
 	ca := sealtest.NewCA(t)
 	f := sealtest.NewTransit(t, ca)
 	cfg := transitConfig(t, f)
-	c, err := transit.New(cfg)
+	c, err := transit.New(cfg, transit.WithoutSigningBundle())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -670,21 +674,21 @@ func TestStartup_TransitHTTPClientAndLoopback(t *testing.T) {
 	} {
 		cfg := transitConfig(t, f)
 		cfg.HTTPClient = hc
-		if _, err := transit.New(cfg); err != nil {
+		if _, err := transit.New(cfg, transit.WithoutSigningBundle()); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	for _, host := range []string{"localhost", "127.0.0.1", "[::1]"} {
 		cfg := transitConfig(t, f)
 		cfg.Addr, cfg.CAFile = "http://"+host+":8200", ""
-		if _, err := transit.New(cfg); err != nil {
+		if _, err := transit.New(cfg, transit.WithoutSigningBundle()); err != nil {
 			t.Errorf("%s: %v", host, err)
 		}
 	}
 	for _, host := range []string{"example.com", "10.0.0.5"} {
 		cfg := transitConfig(t, f)
 		cfg.Addr, cfg.CAFile = "http://"+host+":8200", ""
-		if _, err := transit.New(cfg); !errors.Is(err, sealerr.ErrConfig) {
+		if _, err := transit.New(cfg, transit.WithoutSigningBundle()); !errors.Is(err, sealerr.ErrConfig) {
 			t.Errorf("%s: %v", host, err)
 		}
 	}

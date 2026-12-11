@@ -85,7 +85,7 @@ func TestPades_VerifyPDF_Good(t *testing.T) {
 	}
 
 	t.Run("without a signing bundle", func(t *testing.T) {
-		v := s.verifier(t, func(o *pades.VerifyOptions) { o.SigningBundle = nil }, nil)
+		v := s.verifier(t, func(o *pades.VerifyOptions) { o.SigningBundle, o.AllowNoSigningBundle = nil, true }, nil)
 		if _, err := s.verify(t, v, s.lt); err != nil {
 			t.Fatal(err)
 		}
@@ -114,16 +114,19 @@ func TestPades_NewVerifier_ConfigRefusals(t *testing.T) {
 		return map[seal.TSAProfile]seal.TSATrust{seal.TSAPlatform: tr}
 	}
 	keys := staticKey{&s.key.PublicKey}
+	sb := s.ca.SigningBundle
 	for name, tc := range map[string]struct {
 		k seal.PublicKeySource
 		o pades.VerifyOptions
 	}{
-		"nil key source":      {nil, pades.VerifyOptions{TSA: one(good)}},
-		"empty TSA":           {keys, pades.VerifyOptions{}},
-		"nil bundle":          {keys, pades.VerifyOptions{TSA: one(seal.TSATrust{PolicyOIDs: good.PolicyOIDs})}},
-		"no policy OIDs":      {keys, pades.VerifyOptions{TSA: one(seal.TSATrust{Bundle: s.ca.TSABundle})}},
-		"unparsable OID":      {keys, pades.VerifyOptions{TSA: one(seal.TSATrust{Bundle: s.ca.TSABundle, PolicyOIDs: []string{"1..2"}})}},
+		"nil key source":      {nil, pades.VerifyOptions{TSA: one(good), SigningBundle: sb}},
+		"empty TSA":           {keys, pades.VerifyOptions{SigningBundle: sb}},
+		"nil bundle":          {keys, pades.VerifyOptions{TSA: one(seal.TSATrust{PolicyOIDs: good.PolicyOIDs}), SigningBundle: sb}},
+		"no policy OIDs":      {keys, pades.VerifyOptions{TSA: one(seal.TSATrust{Bundle: s.ca.TSABundle}), SigningBundle: sb}},
+		"unparsable OID":      {keys, pades.VerifyOptions{TSA: one(seal.TSATrust{Bundle: s.ca.TSABundle, PolicyOIDs: []string{"1..2"}}), SigningBundle: sb}},
 		"signing bundle bare": {keys, pades.VerifyOptions{TSA: one(good), SigningBundle: bundleWithoutRoots()}},
+		// A missing signing bundle is refused unless the caller opts out; nothing infers it (delta #57).
+		"no signing bundle": {keys, pades.VerifyOptions{TSA: one(good)}},
 	} {
 		v, err := pades.NewVerifier(tc.k, tc.o)
 		if !errors.Is(err, sealerr.ErrConfig) || v != nil {
@@ -216,7 +219,8 @@ func TestPades_VerifyPDF_Refusals(t *testing.T) {
 	})
 	t.Run("oversize", func(t *testing.T) {
 		small, err := pades.NewVerifier(staticKey{&s.key.PublicKey}, pades.VerifyOptions{
-			TSA: map[seal.TSAProfile]seal.TSATrust{seal.TSAPlatform: {Bundle: s.ca.TSABundle, PolicyOIDs: []string{sealtest.DefaultTSAPolicy}}},
+			SigningBundle: s.ca.SigningBundle,
+			TSA:           map[seal.TSAProfile]seal.TSATrust{seal.TSAPlatform: {Bundle: s.ca.TSABundle, PolicyOIDs: []string{sealtest.DefaultTSAPolicy}}},
 		}, pades.WithMaxPDFSize(len(s.lt)-1))
 		if err != nil {
 			t.Fatal(err)
@@ -227,7 +231,8 @@ func TestPades_VerifyPDF_Refusals(t *testing.T) {
 	})
 	t.Run("update over the DSS limit", func(t *testing.T) {
 		tiny, err := pades.NewVerifier(staticKey{&s.key.PublicKey}, pades.VerifyOptions{
-			TSA: map[seal.TSAProfile]seal.TSATrust{seal.TSAPlatform: {Bundle: s.ca.TSABundle, PolicyOIDs: []string{sealtest.DefaultTSAPolicy}}},
+			SigningBundle: s.ca.SigningBundle,
+			TSA:           map[seal.TSAProfile]seal.TSATrust{seal.TSAPlatform: {Bundle: s.ca.TSABundle, PolicyOIDs: []string{sealtest.DefaultTSAPolicy}}},
 		}, pades.WithMaxDSSSize(100), pades.WithFieldLimit(5), pades.WithMaxMarkSize(1), pades.WithClock(fixedClock{}), pades.WithLogger(nil))
 		if err != nil {
 			t.Fatal(err)

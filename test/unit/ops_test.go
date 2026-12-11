@@ -254,6 +254,8 @@ func TestConfig_FromEnv(t *testing.T) {
 		"AUGMENTER_URL":                   func(m env) { delete(m, "AUGMENTER_URL") },
 		"TSA_TRUST_BUNDLE_ROOTS_FILE":     func(m env) { delete(m, "TSA_TRUST_BUNDLE_ROOTS_FILE") },
 		"SEALING_TRUST_BUNDLE_ROOTS_FILE": func(m env) { m["SEALING_TRUST_BUNDLE_ROOTS_FILE"] = "/nonexistent/SECRETVALUE.pem" },
+		// A missing signing bundle is a startup error, not a silent skip of the signer chain (delta #57).
+		"SEALING_TRUST_BUNDLE_ROOTS_FILE is required": func(m env) { delete(m, "SEALING_TRUST_BUNDLE_ROOTS_FILE") },
 	} {
 		m := env{}
 		for k, v := range base {
@@ -264,6 +266,18 @@ func TestConfig_FromEnv(t *testing.T) {
 		if !errors.Is(err, sealerr.ErrConfig) || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// The explicit opt-out is accepted, with a warning, and reaches both options.
+	local := env{}
+	for k, v := range base {
+		local[k] = v
+	}
+	delete(local, "SEALING_TRUST_BUNDLE_ROOTS_FILE")
+	delete(local, "SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE")
+	local["SEALING_ALLOW_NO_SIGNING_BUNDLE"] = "true"
+	if s, err = config.FromLookup(local.lookup); err != nil || !s.Pades.AllowNoSigningBundle || !s.Verify.AllowNoSigningBundle || s.Verify.SigningBundle != nil ||
+		len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "SEALING_ALLOW_NO_SIGNING_BUNDLE") {
+		t.Fatalf("opt-out: %+v %v", s, err)
 	}
 	// Several problems are reported together; an empty variable counts as unset.
 	_, err = config.FromLookup(env{"TSA_TIMEOUT": "x", "TRANSIT_RETRIES": "y", "AUGMENTER_URL": " "}.lookup)

@@ -37,9 +37,13 @@ type VerifyOptions struct {
 	// TSA maps each TSA profile to its trust; same type and constructor rules
 	// as seal.VerifyOptions (§5.4).
 	TSA map[seal.TSAProfile]seal.TSATrust
-	// SigningBundle anchors the signer chain. Nil only in local environments:
-	// the signer chain is then not checked (§8.6 step 6).
+	// SigningBundle anchors the signer chain (§8.6 step 6). It is required
+	// unless AllowNoSigningBundle is set.
 	SigningBundle *trust.Bundle
+	// AllowNoSigningBundle lets NewVerifier accept a nil SigningBundle, in which
+	// case the signer chain and its revocation are not checked. For local
+	// development only (delta #57).
+	AllowNoSigningBundle bool
 	// AcceptBT accepts a PDF with no DSS (pre-SL-D-6 development evidence).
 	AcceptBT bool
 }
@@ -68,7 +72,8 @@ type Verifier struct {
 
 // NewVerifier returns a Verifier. It returns sealerr.ErrConfig for a nil key
 // source, an empty TSA map, an entry with a nil bundle, no policy OID or an
-// unparsable one, and a signing bundle without roots (LLD §5.4, §17.2).
+// unparsable one, a signing bundle without roots, and a missing signing bundle
+// unless AllowNoSigningBundle is set (LLD §5.4, §17.2, delta #57).
 func NewVerifier(k seal.PublicKeySource, o VerifyOptions, opts ...Option) (*Verifier, error) {
 	cfg := func(err error) error { return sealerr.New(sealerr.ErrConfig, "", err) }
 	if k == nil {
@@ -94,6 +99,8 @@ func NewVerifier(k seal.PublicKeySource, o VerifyOptions, opts ...Option) (*Veri
 			return nil, cfg(errors.New("pades: signing bundle has no roots"))
 		}
 		v.sign = &pdf.Trust{Roots: o.SigningBundle.Roots, Intermediates: o.SigningBundle.Intermediates}
+	} else if !o.AllowNoSigningBundle {
+		return nil, cfg(errors.New("pades: a signing bundle is required (AllowNoSigningBundle is for local development only)"))
 	}
 	return v, nil
 }
