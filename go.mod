@@ -5,7 +5,7 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0
+	github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.9.0
 	github.com/digitorus/pdf v0.3.0
 	github.com/digitorus/pdfsign v1.0.0
 	github.com/digitorus/pkcs7 v0.0.0-20260914070511-d678ea5ea03f

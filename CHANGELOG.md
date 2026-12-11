@@ -22,6 +22,8 @@ All notable changes. Format: Keep a Changelog; SemVer (see VERSIONING.md).
 
 - Byte-compat fixtures frozen at v0.1.0: canonical vectors, `Seal` and `Anchor` JSON, signed revision of the sealed Tender sample PDFs (LLD §14.3 item 2, SL-P5).
 
+- Spans go through `gincommon.StartSpan` as client spans (platform-gincommon v2.9.0).
+
 ### Not yet
 
 - Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).

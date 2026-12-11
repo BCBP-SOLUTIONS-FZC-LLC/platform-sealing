@@ -1,5 +1,5 @@
-github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0 h1:17Rnfy/S4hQ34l/ubfPjYJRAqtVSgn6/XHEpcaCr3Ps=
-github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.8.0/go.mod h1:kx0ztxieVryy+AjzL8ESuOTIaU89VV0+13UeAS7CzqM=
+github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.9.0 h1:kSoJKc0mlIAibe+e/ES0UvdrE6RoI0Ji8G41Rw0NMdo=
+github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2 v2.9.0/go.mod h1:kx0ztxieVryy+AjzL8ESuOTIaU89VV0+13UeAS7CzqM=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/bytedance/gopkg v0.1.4 h1:oZnQwnX82KAIWb7033bEwtxvTqXcYMxDBaQxo5JJHWM=

@@ -59,7 +59,6 @@ type set struct {
 	durH   *gincommon.HistogramVec
 	cacheG *gincommon.GaugeVec
 	dep    *gincommon.HistogramVec
-	tracer gincommon.Tracer
 }
 
 var active atomic.Pointer[set]
@@ -73,7 +72,7 @@ func Reset() { replace(nil) }
 // Init builds the collectors with c and makes them the active set. A collector
 // that cannot be built is disabled and returned as a warning; Init never fails.
 func Init(c Constructors) []Warning {
-	s := &set{tracer: gincommon.NewTracer("platform-sealing")}
+	s := &set{}
 	var ws []Warning
 	warn := func(name string, err error) {
 		if err != nil {
@@ -104,19 +103,22 @@ type Call struct {
 	s     *set
 	op    string
 	start time.Time
-	span  gincommon.Span
+	end   func(error)
 	ctx   context.Context
 }
 
-// Start begins operation op (one of obsregistry.OperationValues): a span
+// spanScope is the tracer scope of every span of the library (§11.5).
+const spanScope = "platform-sealing"
+
+// Start begins operation op (one of obsregistry.OperationValues): a client span
 // `sealing.<op>` and a timer. The returned context carries the span.
 func Start(ctx context.Context, op string) (context.Context, *Call) {
 	s := active.Load()
 	if s == nil {
 		return ctx, &Call{}
 	}
-	ctx, span := s.tracer.Start(ctx, "sealing."+op)
-	return ctx, &Call{s: s, op: op, start: time.Now(), span: span, ctx: ctx}
+	ctx, end := gincommon.StartSpan(ctx, spanScope, "sealing."+op, gincommon.WithSpanKind(gincommon.SpanKindClient))
+	return ctx, &Call{s: s, op: op, start: time.Now(), end: end, ctx: ctx}
 }
 
 // End records the outcome and duration and ends the span. err is the error the
@@ -138,7 +140,7 @@ func (c *Call) End(err error) {
 	if err != nil {
 		gincommon.RecordSpanError(c.ctx, err, Reason(err))
 	}
-	c.span.End()
+	c.end(nil)
 }
 
 // Dependency records one call to an external dependency ("openbao", "tsa",
@@ -149,7 +151,7 @@ func Dependency(ctx context.Context, dependency, operation string) (context.Cont
 	if s == nil {
 		return ctx, func(error) {}
 	}
-	ctx, span := s.tracer.Start(ctx, "sealing."+dependency+"."+operation)
+	ctx, end := gincommon.StartSpan(ctx, spanScope, "sealing."+dependency+"."+operation, gincommon.WithSpanKind(gincommon.SpanKindClient))
 	start := time.Now()
 	return ctx, func(err error) {
 		outcome := "ok"
@@ -160,7 +162,7 @@ func Dependency(ctx context.Context, dependency, operation string) (context.Cont
 		if s.dep != nil {
 			s.dep.WithLabelValues(dependency, operation, outcome).Observe(time.Since(start).Seconds())
 		}
-		span.End()
+		end(nil)
 	}
 }
 
