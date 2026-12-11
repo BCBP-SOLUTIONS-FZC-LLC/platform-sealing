@@ -24,6 +24,8 @@ All notable changes. Format: Keep a Changelog; SemVer (see VERSIONING.md).
 
 - Spans go through `gincommon.StartSpan` as client spans and carry `outcome` and `key_version` (`gincommon.SetSpanAttribute`); metrics are built from the central registry (platform-gincommon v2.10.1).
 
+- Hardening (delta #56): sealing-leaf key-usage and CA check; `WithMaxConcurrentSeals` (default 8, `SEALING_MAX_CONCURRENT_SEALS`); early refusal of a PDF the augmenter cannot take (`AUGMENTER_MAX_PDF_BYTES`); HTTP 429 retried; bounded chain cache; library version from build info.
+
 ### Not yet
 
 - Golden fixtures from the Tender Service's own output (LLD §14.3 item 1): extraction validation before Tender adopts the library (delta #50).

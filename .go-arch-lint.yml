@@ -69,7 +69,7 @@ deps:
   core-canonical:
     canUse: [jcs]
   ad-transit:
-    mayDependOn: [pkg-sealerr, pkg-trust, ad-metrics]
+    mayDependOn: [pkg-sealerr, pkg-trust, core-verify, ad-metrics]
     canUse: [xsync, gincommon]
   ad-tsa:
     mayDependOn: [pkg-sealerr, pkg-trust, core-verify, ad-metrics]

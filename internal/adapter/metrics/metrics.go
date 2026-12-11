@@ -8,7 +8,9 @@ package metrics
 import (
 	"context"
 	"errors"
+	"runtime/debug"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -18,8 +20,34 @@ import (
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/sealerr"
 )
 
-// Version is reported by platform_library_info.
-const Version = "0.1.0-dev"
+// modulePath is this module, as a dependency in a service's build info.
+const modulePath = "github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing"
+
+// devVersion is reported when the build does not say which release it holds
+// (a test of this repository, or a replace directive).
+const devVersion = "0.1.0-dev"
+
+// Version is reported by platform_library_info: the release of this module in
+// the service's build, so the fleet view shows what is deployed.
+var Version = VersionFrom(debug.ReadBuildInfo())
+
+// VersionFrom is the version of this module in a build's dependencies, without
+// the leading v, or the development version when there is none.
+func VersionFrom(info *debug.BuildInfo, ok bool) string {
+	if ok && info != nil {
+		for _, d := range info.Deps {
+			if d.Path == modulePath {
+				if d.Replace != nil && d.Replace.Version != "" {
+					d = d.Replace
+				}
+				if v := strings.TrimPrefix(d.Version, "v"); v != "" && v != "(devel)" {
+					return v
+				}
+			}
+		}
+	}
+	return devVersion
+}
 
 // Warning says why a collector was disabled.
 type Warning struct {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -258,6 +259,30 @@ func TestMetrics_Reason(t *testing.T) {
 	} {
 		if got := metrics.Reason(tc.err); got != tc.want {
 			t.Errorf("%v: %q, want %q", tc.err, got, tc.want)
+		}
+	}
+}
+
+// The library version in platform_library_info is the release the service built
+// with, and the development version when the build does not say.
+func TestMetrics_VersionFromBuildInfo(t *testing.T) {
+	t.Parallel()
+	const mod = "github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing"
+	dep := func(d ...*debug.Module) *debug.BuildInfo { return &debug.BuildInfo{Deps: d} }
+	for name, tc := range map[string]struct {
+		info *debug.BuildInfo
+		ok   bool
+		want string
+	}{
+		"a release":        {dep(&debug.Module{Path: "other", Version: "v9"}, &debug.Module{Path: mod, Version: "v0.1.3"}), true, "0.1.3"},
+		"replaced":         {dep(&debug.Module{Path: mod, Version: "v0.1.3", Replace: &debug.Module{Path: "../x", Version: "v0.2.0"}}), true, "0.2.0"},
+		"replaced by path": {dep(&debug.Module{Path: mod, Version: "v0.1.3", Replace: &debug.Module{Path: "../x"}}), true, "0.1.3"},
+		"devel":            {dep(&debug.Module{Path: mod, Version: "(devel)"}), true, "0.1.0-dev"},
+		"not a dependency": {dep(&debug.Module{Path: "other", Version: "v1"}), true, "0.1.0-dev"},
+		"no build info":    {nil, false, "0.1.0-dev"},
+	} {
+		if got := metrics.VersionFrom(tc.info, tc.ok); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
 	}
 }
