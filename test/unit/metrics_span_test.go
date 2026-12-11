@@ -47,7 +47,7 @@ func TestMetrics_SpansHoldNoErrorText(t *testing.T) {
 		for _, ev := range sp.Events() {
 			sawError = true
 			for _, a := range ev.Attributes {
-				if strings.Contains(a.Value.Emit(), secret) {
+				if strings.Contains(a.Value.String(), secret) {
 					t.Errorf("span %s event %s carries peer text in %s", sp.Name(), ev.Name, a.Key)
 				}
 			}

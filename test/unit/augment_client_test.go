@@ -191,7 +191,7 @@ func TestAugment_New_Config(t *testing.T) {
 		"empty":            {},
 		"relative":         {URL: "/v1/extend"},
 		"ftp":              {URL: "ftp://x/y"},
-		"credentials":      {URL: "https://user:pass@augmenter.internal/"},
+		"credentials":      {URL: "https://user:pass@augmenter.internal/"}, //nolint:gosec // a refused test value
 		"http no mesh":     {URL: "http://augmenter.svc:8080/v1/extend"},
 		"negative timeout": {URL: "https://a/v1/extend", Timeout: -1},
 		"negative max":     {URL: "https://a/v1/extend", MaxBytes: -1},
