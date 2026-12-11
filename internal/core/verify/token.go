@@ -27,6 +27,10 @@ var (
 	// bundle at its own time, lacks the critical timestamping EKU, or carries a
 	// policy OID that is not accepted.
 	ErrUntrusted = errors.New("verify: token untrusted")
+	// ErrPolicy is carried together with ErrUntrusted when the only fault is a
+	// policy OID that is not accepted, so a seal can report it as a refused
+	// reply (LLD §7.3 rule 4) and not as an untrusted chain.
+	ErrPolicy = errors.New("verify: token policy not accepted")
 )
 
 // TokenTrust is what is needed to trust one TSA profile's tokens (LLD §4.4,
@@ -130,7 +134,7 @@ func CheckToken(raw, wantImprint []byte, tt TokenTrust) (Token, error) {
 		return Token{}, fmt.Errorf("%w: chain: %w", ErrUntrusted, err)
 	}
 	if !policyAccepted(ts.Policy, tt.PolicyOIDs) {
-		return Token{}, fmt.Errorf("%w: policy OID %s not accepted", ErrUntrusted, ts.Policy)
+		return Token{}, fmt.Errorf("%w: %w: policy OID %s not accepted", ErrUntrusted, ErrPolicy, ts.Policy)
 	}
 	return Token{Time: ts.Time, Serial: ts.SerialNumber, Policy: ts.Policy, Signer: signer, Certs: ts.Certificates}, nil
 }

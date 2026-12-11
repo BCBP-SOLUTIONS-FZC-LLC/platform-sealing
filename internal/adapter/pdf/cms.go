@@ -18,6 +18,9 @@ var (
 	// ErrDigest: the signed message digest differs from the covered bytes:
 	// the document was altered after signing. Callers map it to hash_mismatch.
 	ErrDigest = errors.New("pdf: covered bytes do not match the signed digest")
+	// ErrToken is carried (with ErrCMS) when the signer does not hold exactly one
+	// signature time-stamp token. A seal maps it to a timestamp failure.
+	ErrToken = errors.New("pdf: not exactly one signature time-stamp token")
 )
 
 var oidTimestampToken = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 16, 2, 14}
@@ -76,11 +79,11 @@ func VerifyCMS(contents, covered []byte) (*CMS, error) {
 		}
 	}
 	if n != 1 {
-		return nil, fmt.Errorf("%w: %d signature time-stamp tokens", ErrCMS, n)
+		return nil, fmt.Errorf("%w: %w: %d found", ErrCMS, ErrToken, n)
 	}
 	var tok asn1.RawValue
 	if rest, err := asn1.Unmarshal(token, &tok); err != nil || len(rest) != 0 {
-		return nil, fmt.Errorf("%w: time-stamp token encoding", ErrCMS)
+		return nil, fmt.Errorf("%w: %w: bad encoding", ErrCMS, ErrToken)
 	}
 	return &CMS{Signer: signer, Certs: p7.Certificates, SignatureValue: si.EncryptedDigest, Token: tok.FullBytes}, nil
 }

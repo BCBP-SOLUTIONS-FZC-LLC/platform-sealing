@@ -1,6 +1,8 @@
 package pades
 
 import (
+	"time"
+
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon/v2/pkg/gincommon"
 
 	"github.com/BCBP-SOLUTIONS-FZC-LLC/platform-sealing/pkg/seal"
@@ -14,6 +16,11 @@ const (
 	defaultMaxDSS     = 1 << 20   // WithMaxDSSSize
 )
 
+type systemClock struct{}
+
+// Now returns the system time.
+func (systemClock) Now() time.Time { return time.Now() }
+
 type options struct {
 	clock      seal.Clock
 	logger     gincommon.Logger
@@ -24,7 +31,7 @@ type options struct {
 }
 
 func newOptions(opts []Option) options {
-	o := options{maxPDF: defaultMaxPDF, maxMark: defaultMaxMark, fieldLimit: defaultFieldLimit, maxDSS: defaultMaxDSS}
+	o := options{clock: systemClock{}, maxPDF: defaultMaxPDF, maxMark: defaultMaxMark, fieldLimit: defaultFieldLimit, maxDSS: defaultMaxDSS}
 	for _, f := range opts {
 		f(&o)
 	}

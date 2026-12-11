@@ -20,7 +20,7 @@ excludeFiles: ['.*_test\.go$']
 vendors:
   uuid:        { in: github.com/google/uuid }
   jcs:         { in: github.com/gowebpki/jcs }
-  pdfsign:     { in: github.com/digitorus/pdfsign/** }
+  pdfsign:     { in: [github.com/digitorus/pdfsign, github.com/digitorus/pdfsign/**] }
   pdflib:      { in: github.com/digitorus/pdf }
   pkcs7:       { in: github.com/digitorus/pkcs7 }
   timestamp:   { in: github.com/digitorus/timestamp }
@@ -90,13 +90,13 @@ deps:
     mayDependOn: [pkg-sealerr, pkg-trust, core-verify, ad-metrics]
     canUse: [gincommon]
   pkg-pades:
-    mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, core-verify, ad-pdf, ad-metrics]
+    mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, core-verify, ad-pdf, ad-metrics, ad-transit]
     canUse: [gincommon, xcrypto]
   pkg-transit:
     mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, ad-transit]
     canUse: [gincommon]
   pkg-tsa:
-    mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, ad-tsa, core-verify]
+    mayDependOn: [pkg-sealerr, pkg-trust, pkg-seal, ad-tsa, core-verify, ad-metrics]
     canUse: [gincommon]
   pkg-augment:
     mayDependOn: [pkg-sealerr, ad-augment]
