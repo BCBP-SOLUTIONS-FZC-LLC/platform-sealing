@@ -45,6 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The sealing leaf is checked as an end-entity signing certificate:** `verify.CheckSealingLeaf` rejects a CA, and a key usage without `digitalSignature` or `contentCommitment`. It runs at seal time (`transit` chain loading, `pades` chain check) and in `CheckSignerChain` and the long-term check at verify time (delta #56).
 - **A bulkhead bounds concurrent `SealPDF` calls**, and an oversized PDF is refused before it reaches the augmenter, so one tenant or one slow peer cannot exhaust the process or the augmenter.
+- **The signing bundle is required (delta #57). Breaking for adopters that ran without one:** `pades.New`, `pades.NewVerifier` and `transit.New` return `ErrConfig` without a signing bundle, and `config.FromLookup` fails on a missing `SEALING_TRUST_BUNDLE_ROOTS_FILE`. Before, `VerifyPDF` then skipped the signer chain and its revocation, and `pades.New` took a loopback TSA host as "local". The explicit opt-outs, for local development only, are `Config.AllowNoSigningBundle`, `VerifyOptions.AllowNoSigningBundle`, `transit.WithoutSigningBundle()` and `SEALING_ALLOW_NO_SIGNING_BUNDLE=true`.
+- **`Record` verifies the key service's signature** under its public key before it stamps it, so a faulty OpenBao cannot produce a seal that never verifies (delta #58).
+- **`seal.WithChainSource`** (new, optional): `Record` signs only with the key version whose certificate chain was checked and refuses an answer for another version (delta #58).
+- **A span records the error's kind and reason, not its text**, so nothing a peer sent reaches a trace (delta #58).
+- **`Probe` reuses the TSA result for `ProbeTargets.TSACacheTTL`** (default 5 s, negative disables), so a readiness endpoint cannot spend the TSA quota (delta #58).
+- **New refusals, so stored evidence can be affected:** `CheckSealingLeaf` refuses a leaf whose extended key usage is only serverAuth, codeSigning, timeStamping or OCSPSigning (any other or unknown purpose passes); the TSA, augmenter and `pades.New` URLs refuse credentials (delta #58).
+- **Accepted limits, recorded in LLD Appendix B #58:** record seals carry no certificate and no TSA revocation evidence; `Contact` is bounded by the PDF size cap; pdfsign's own timestamp request follows its own redirect and size rules.
 
 ### Not yet
 

@@ -19,7 +19,7 @@ The design is `docs/lld/platform-sealing-lld.md` (rev 1.12). Where code and LLD 
 | `pades.Verifier.VerifyPDF`: revision checker, CMS, long-term rules (§7.5.3, §8.6) | Implemented |
 | `augment.Client` (§5.6a) | Implemented |
 | `sealtest`: test CA, TSA, transit over TLS, OCSP/CRL, PDF, augmenter | Implemented |
-| Metrics, spans, `sealing.InitMetrics` (§11) | Implemented. The `platform_sealing_*` metrics stay disabled until governance ratifies them (delta #35) |
+| Metrics, spans, `sealing.InitMetrics` (§11) | Implemented. The `platform_sealing_*` metrics are registered as `proposed` until governance ratifies them (delta #35) |
 | `transit` and `tsa` adapters and packages, `pdfsign` wrapper, `pades.PDFSealer` (`SealPDF`), `transit.NewArchiveKeySource`, `sealing.Probe`, `config.FromEnv` | Implemented |
 | Byte-compat fixtures of the library's own output (§14.3 item 2) | Implemented (delta #54) |
 | Golden fixtures from Tender's code (§14.3 item 1) | **Not yet:** extraction validation before Tender adopts the library (delta #50) |
@@ -457,7 +457,7 @@ cfg, err := config.FromEnv()          // required settings missing or malformed:
 if err != nil { return err }
 for _, w := range cfg.Warnings { log.Warn(w) }   // deprecated variables: the caller logs them
 
-signer, err := transit.New(cfg.Transit)          // Signer + ChainSource
+signer, err := transit.New(cfg.Transit, transit.WithSigningBundle(cfg.Pades.SigningBundle)) // Signer + ChainSource
 stamper, err := tsa.New(cfg.TSA)                 // Stamp + Anchor
 records, err := seal.NewRecordSealer(signer, stamper)
 aug, err := augment.New(cfg.Augment)

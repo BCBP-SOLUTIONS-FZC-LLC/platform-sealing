@@ -224,7 +224,7 @@ sealed, err := pdfs.SealPDF(ctx, tenant, pades.PDFSeal{
 
 verifier, err := pades.NewVerifier(keys, cfg.Verify)   // keys, or transit.NewArchiveKeySource(fsys) with no network
 _ = sealing.InitMetrics()                              // after gincommon's middleware; returns warnings, never fails
-err = sealing.Probe(ctx, sealing.ProbeTargets{Transit: keys, ProbeTenant: probeTenant, TSA: stamp}) // readiness only
+err = sealing.Probe(ctx, sealing.ProbeTargets{Transit: keys, ProbeTenant: probeTenant, TSA: stamp}) // readiness only; the TSA result is reused for 5 s
 ```
 
 Pass tighter per-call deadlines through the context (for example 600 ms to sign and 1.6 s to timestamp); `SEALING_SEAL_TIMEOUT` is the backstop for `SealPDF`. Every failure is a `*sealerr.Error` with a kind and a `Reason`; `sealerr.IsRetryable` says whether to retry the whole operation.
@@ -333,7 +333,7 @@ UPDATE_GOLDEN=1 go test ./contract   # refresh the byte-compat fixtures (review 
 ### Canonical tests (do not break)
 
 - **`test/unit/invariants_test.go`**: SL-INV-1 to 13 where they are statically checkable, including `TestInvariant_NoPrivateKeyInLibrary`.
-- **`test/unit/record_test.go`, `verify_test.go`**: `TestSeal_NoPartialOutput`, `TestSeal_OnlyDigestLeaves`, `TestVerify_OutageIsNotTamper`, `TestVerify_ImprintIsSHA256OfSignature`.
+- **`test/unit/record_test.go`**: `TestSeal_NoPartialOutput`, `TestSeal_OnlyDigestLeaves`, and the checks of the key service's signature and of `WithChainSource`. `TestVerify_OutageIsNotTamper` is in `sealerr_test.go` and `TestVerify_ImprintIsSHA256OfSignature` in `invariants_test.go`.
 - **`test/unit/seal_pdf_test.go`, `seal_pdf_augment_test.go`, `seal_pdf_limit_test.go`**: the PDF path end to end with fakes, the augmenter's faults, the size limits and the bulkhead.
 - **`test/unit/pdf_*_test.go`, `pades_verify_test.go`**: the strict revision checker, xref streams, long-term rules, the observed EU DSS output.
 - **`test/contract`**: byte-compat fixtures. Canonical vectors, `Seal` and `Anchor` JSON and signed-revision goldens: they pin the frozen formats. A diff here is a format change.
@@ -376,7 +376,8 @@ Read once by `config.FromEnv` at startup. A value that does not parse is an `Err
 | `AUGMENTER_MESH_MTLS` | `false` | Plain HTTP to a mesh sidecar |
 | `AUGMENTER_TIMEOUT`, `AUGMENTER_RETRIES` | `3s`, `1` | As for the TSA |
 | `AUGMENTER_MAX_PDF_BYTES` | 65 MiB | Set it to the size the deployed augmenter accepts; `SealPDF` refuses earlier than that |
-| `SEALING_TRUST_BUNDLE_ROOTS_FILE`, `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE` | — | The signing bundle for the PDF signer chain |
+| `SEALING_TRUST_BUNDLE_ROOTS_FILE`, `SEALING_TRUST_BUNDLE_INTERMEDIATES_FILE` | roots **required** | The signing bundle for the PDF signer chain |
+| `SEALING_ALLOW_NO_SIGNING_BUNDLE` | `false` | Local development only: run without a signing bundle, so the signer chain is not checked. A warning is returned; nothing infers it from an address (delta #57) |
 | `SEALING_SEAL_TIMEOUT` | `12s` | Deadline of one `SealPDF` |
 | `SEALING_MAX_PDF_BYTES`, `SEALING_MAX_MARK_BYTES`, `SEALING_FIELD_LIMIT_BYTES` | library defaults | Input limits (0 keeps the default) |
 | `SEALING_MAX_CONCURRENT_SEALS` | `8` | Bulkhead; below 1 means unlimited |
@@ -392,7 +393,7 @@ Durations use Go's syntax (`1500ms`, `30s`). Booleans are `true`/`false`. The li
 | **Keys** | No private key is ever in the process: signing is a transit call over a 32-byte digest (SL-INV-5, SL-INV-6). `pkg/sealtest` is the only place a key may exist |
 | **The augmenter is not trusted** | Its output must keep the signed revision byte-identical and add exactly one DSS-only update with complete evidence (SL-INV-13). Treat it as a hostile peer anyway: it sees the PDF, so run it inside the trust boundary |
 | **Transport** | HTTPS or mesh mTLS to OpenBao, the TSA and the augmenter; redirects are never followed; responses are size-capped; OpenBao's CA is pinned with `OPENBAO_CA_FILE` |
-| **Certificates** | The sealing leaf must be an end-entity signing certificate that chains to the signing bundle and whose key equals the transit key. An intermediate is never a trust anchor |
+| **Certificates** | The sealing leaf must be an end-entity signing certificate (not only a TLS, code-signing, timestamping or OCSP certificate) that chains to the signing bundle and whose key equals the transit key. An intermediate is never a trust anchor. The signing bundle is required: running without one is an explicit, local-only opt-out |
 | **Timestamps** | Tokens are re-verified against the bundle at token time, with the recorded policy and a critical `TimeStamping` EKU |
 | **Fail closed** | Missing revocation evidence or a revoked certificate fails a seal and a verification; there is no warning mode |
 | **Secrets in output** | No signature, token, OpenBao token, PDF byte, response body or `Attributes` value appears in a log, an error or a label (`TestLogs_NoSecrets`) |

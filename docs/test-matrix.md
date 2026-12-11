@@ -39,7 +39,7 @@ Two canonical names differ from the LLD list by being split or merged: `TestVeri
 
 ## End-to-end
 
-`make test-e2e` (`test/e2e`, delta #52) runs `TestE2E_SealPDFThroughRealAugmenter`, `TestE2E_RecordSealAndVerify`, `TestE2E_Rotation`, `TestE2E_CertificateStates`, `TestE2E_Probe`, `TestE2E_Outages` and `TestE2E_OfflineVerification` against real OpenBao and the real augmenter. Not part of `test-ci`.
+`make test-e2e` (`test/e2e`, delta #52) runs `TestE2E_SealPDFThroughRealAugmenter`, `TestE2E_RecordSealAndVerify`, `TestE2E_Rotation`, `TestE2E_CertificateStates`, `TestE2E_Probe`, `TestE2E_Outages`, `TestE2E_OfflineVerification`, `TestE2E_AugmenterReportsRevocationAsFailure`, `TestE2E_ConcurrentSeals`, `TestE2E_AugmenterKeepsDocumentContentOut` and `TestE2E_AugmenterSizeLimit` against real OpenBao and the real augmenter. Not part of `test-ci`.
 
 ## Byte-compat (`test/contract`, delta #54)
 
