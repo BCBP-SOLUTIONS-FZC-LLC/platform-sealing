@@ -2,7 +2,7 @@
 
 ## Setup (`make setup`)
 
-`make setup` installs the git hooks. You need Go 1.27 (the toolchain is pinned in `go.mod`, `test/go.mod` and `tools/go.mod`; `make toolchain-check` verifies it), Docker for the SL-R-1 harness and integration tests, and Python 3 for two small scripts.
+`make setup` installs the git hooks: pre-commit (tidy, fmt, lint, docs, metrics-lint) and pre-push (unit and contract tests, govulncheck). Skip once with `--no-verify`, or `SKIP_PREPUSH=1 git push`. You need Go 1.27 (the toolchain is pinned in `go.mod`, `test/go.mod` and `tools/go.mod`; `make toolchain-check` verifies it), Docker for the SL-R-1 harness and integration tests, and Python 3 for two small scripts.
 
 ## Gates before a pull request (`make lint arch-lint test-ci`)
 

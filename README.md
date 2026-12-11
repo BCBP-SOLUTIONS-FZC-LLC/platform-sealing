@@ -115,7 +115,7 @@ See `pkg/sealtest` and `test/unit/*_test.go` for complete uses, including a fake
 
 ```sh
 make help                           # every target
-make setup                          # install git hooks
+make setup                          # install git hooks (pre-commit: tidy, fmt, lint, docs, metrics; pre-push: unit + contract tests, vuln-check)
 make ci                             # all CI gates in one go
 make test-e2e                       # docker compose stack with the real augmenter
 make lint arch-lint test-ci         # the gates of LLD §13.2

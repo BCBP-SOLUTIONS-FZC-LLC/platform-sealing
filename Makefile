@@ -49,8 +49,9 @@ FUZZ_TIME ?= 30s
 setup install-hooks:
 	@mkdir -p .git/hooks
 	@cp .githooks/pre-commit .git/hooks/pre-commit
-	@chmod +x .git/hooks/pre-commit
-	@echo "Installed git hooks"
+	@cp .githooks/pre-push .git/hooks/pre-push
+	@chmod +x .git/hooks/pre-commit .git/hooks/pre-push
+	@echo "Installed git hooks (pre-commit: tidy, fmt, lint, docs, metrics; pre-push: unit + contract tests, vuln-check)"
 
 # godoc: serve package documentation locally using pkgsite.
 # Opens http://localhost:8080 - browse to the module path in the UI.
@@ -62,7 +63,7 @@ godoc:
 .PHONY: help
 help:
 	@echo "Available commands (platform-sealing is a library: there is no server to run):"
-	@echo "  make setup            - install .githooks/pre-commit into .git/hooks"
+	@echo "  make setup            - install .githooks/pre-commit and pre-push into .git/hooks"
 	@echo "  make tidy             - go mod tidy in the library, test/ and tools/ modules"
 	@echo "  make fmt              - gofmt -l -w ."
 	@echo "  make fmt-check        - verify gofmt formatting (mirrors CI)"
