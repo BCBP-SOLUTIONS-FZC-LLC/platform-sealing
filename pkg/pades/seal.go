@@ -129,8 +129,8 @@ func New(s seal.Signer, c seal.ChainSource, a Augmenter, cfg Config, opts ...Opt
 		return bad("nil Augmenter")
 	}
 	u, err := url.Parse(cfg.TSAURL)
-	if err != nil || u.Host == "" || u.Hostname() == "" {
-		return bad("TSAURL is not an absolute URL")
+	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil {
+		return bad("TSAURL is not an absolute URL without credentials")
 	}
 	local := loopback(u.Hostname())
 	switch u.Scheme {

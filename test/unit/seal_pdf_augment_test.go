@@ -285,6 +285,7 @@ func TestPDF_Config_Refused(t *testing.T) {
 		"empty TSA URL":            func(c *pades.Config) { c.TSAURL = "" },
 		"relative TSA URL":         func(c *pades.Config) { c.TSAURL = "/ts" },
 		"unknown scheme":           func(c *pades.Config) { c.TSAURL = "ftp://tsa/x" },
+		"credentials in the URL":   func(c *pades.Config) { c.TSAURL = "https://user:pass@tsa.internal/x" },
 		"http outside local":       func(c *pades.Config) { c.TSAURL = "http://tsa.internal/x" },
 		"no timestamp bundle":      func(c *pades.Config) { c.TSABundle = nil },
 		"timestamp bundle no root": func(c *pades.Config) { c.TSABundle = &trust.Bundle{} },

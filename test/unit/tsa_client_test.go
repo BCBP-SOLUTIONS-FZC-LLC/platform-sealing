@@ -297,17 +297,18 @@ func TestTSA_Config_Refused(t *testing.T) {
 	ca := sealtest.NewCA(t)
 	f := sealtest.NewTSA(t, ca)
 	for name, mod := range map[string]func(*tsa.Config){
-		"empty URL":             func(c *tsa.Config) { c.URL = "" },
-		"relative URL":          func(c *tsa.Config) { c.URL = "/api/v1/timestamp" },
-		"unknown scheme":        func(c *tsa.Config) { c.URL = "ftp://tsa.internal/x" },
-		"http outside local":    func(c *tsa.Config) { c.URL = "http://tsa.internal/api/v1/timestamp" },
-		"nil bundle":            func(c *tsa.Config) { c.Bundle = nil },
-		"bundle without roots":  func(c *tsa.Config) { c.Bundle = &trust.Bundle{} },
-		"no policy OID":         func(c *tsa.Config) { c.PolicyOID = "" },
-		"unparsable policy OID": func(c *tsa.Config) { c.PolicyOID = "1.x.3" },
-		"one-arc policy OID":    func(c *tsa.Config) { c.PolicyOID = "1" },
-		"negative timeout":      func(c *tsa.Config) { c.Timeout = -1 },
-		"negative skew":         func(c *tsa.Config) { c.MaxClockSkew = -1 },
+		"empty URL":              func(c *tsa.Config) { c.URL = "" },
+		"relative URL":           func(c *tsa.Config) { c.URL = "/api/v1/timestamp" },
+		"unknown scheme":         func(c *tsa.Config) { c.URL = "ftp://tsa.internal/x" },
+		"credentials in the URL": func(c *tsa.Config) { c.URL = "https://user:pass@tsa.internal/x" },
+		"http outside local":     func(c *tsa.Config) { c.URL = "http://tsa.internal/api/v1/timestamp" },
+		"nil bundle":             func(c *tsa.Config) { c.Bundle = nil },
+		"bundle without roots":   func(c *tsa.Config) { c.Bundle = &trust.Bundle{} },
+		"no policy OID":          func(c *tsa.Config) { c.PolicyOID = "" },
+		"unparsable policy OID":  func(c *tsa.Config) { c.PolicyOID = "1.x.3" },
+		"one-arc policy OID":     func(c *tsa.Config) { c.PolicyOID = "1" },
+		"negative timeout":       func(c *tsa.Config) { c.Timeout = -1 },
+		"negative skew":          func(c *tsa.Config) { c.MaxClockSkew = -1 },
 	} {
 		cfg := tsaConfig(f, ca)
 		mod(&cfg)

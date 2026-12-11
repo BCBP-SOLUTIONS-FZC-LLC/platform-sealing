@@ -72,8 +72,8 @@ type Client struct {
 func New(cfg Config, opts ...Option) (*Client, error) {
 	bad := func(err error) (*Client, error) { return nil, sealerr.New(sealerr.ErrConfig, "", err) }
 	u, err := url.Parse(cfg.URL)
-	if err != nil || u.Host == "" || u.Hostname() == "" {
-		return bad(errors.New("augment: AUGMENTER_URL is not an absolute URL"))
+	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil {
+		return bad(errors.New("augment: AUGMENTER_URL is not an absolute URL without credentials"))
 	}
 	switch u.Scheme {
 	case "https":
