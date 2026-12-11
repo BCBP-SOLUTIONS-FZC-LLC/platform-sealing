@@ -90,7 +90,7 @@ The release workflow (`.github/workflows/release.yml`) automates validation and 
    make tidy mod-verify toolchain-check fmt-check vet lint arch-lint docs-check metrics-lint test-ci vuln-check fuzz-smoke
    # or: make ci fuzz-smoke
    ```
-   Run the manual **E2E** workflow (or `make test-e2e`) on the same commit: it is not a gate in `release.yml`.
+   The end-to-end suite is a gate in `release.yml` too (job `validate-e2e`, against the published augmenter image), so run `make test-e2e` before tagging to avoid a failed release run. A release is held back if the image cannot be pulled; to release against an unpublished augmenter, run the manual **E2E** workflow first.
 
 4. **Create and push an annotated tag** on `main`; this triggers the release workflow:
    ```bash

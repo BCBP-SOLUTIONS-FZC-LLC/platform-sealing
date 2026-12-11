@@ -158,8 +158,9 @@ Read once by `config.FromEnv` (LLD §12): `OPENBAO_ADDR`, `OPENBAO_CA_FILE`, `OP
 | `validate-dependencies.yml` (reusable) | called by `ci.yml`, `release.yml` | OWASP Dependency-Check on the root `go.mod` (`.github/scripts/dependency-check.sh`, CVSS ≥ 7, suppressions in `config/dependency-check-suppressions.xml`); needs `NVD_API_KEY` |
 | `validate-quality.yml` (reusable) | called by `ci.yml`, `release.yml` | toolchain pin, mod verify, HTML-escape guard, gofmt, tidy drift (3 modules), vet, lint + arch-lint, docs-check, metrics-lint, govulncheck |
 | `changelog-check.yml` | PR touching `internal/`, `pkg/`, `go.mod` | `CHANGELOG.md` must change |
-| `release.yml` | `v*` tags or manual | verify tag (on `main`, HEAD) and CHANGELOG section → gates at the tag → GitHub Release. **It does not create the tag** |
-| `e2e.yml` | manual only | builds the augmenter image from any ref of its repository, runs `make test-e2e` |
+| `validate-e2e.yml` (reusable) | called by `ci.yml`, `release.yml` | `make test-e2e` through docker-compose against the published GHCR augmenter image (pulled by `.github/scripts/pull-augmenter-image.sh`, which tries each token); a skipped suite fails; uploads the `e2e-log-<run id>` artifact |
+| `release.yml` | `v*` tags or manual | verify tag (on `main`, HEAD) and CHANGELOG section → gates at the tag (test, quality, dependencies and **e2e**) → GitHub Release. **It does not create the tag** |
+| `e2e.yml` | manual only | builds the augmenter image from any ref of its repository, runs `make test-e2e` (not a substitute for the release gate) |
 
 Required secrets: `GO_PRIVATE_TOKEN` (private modules) and `NVD_API_KEY` (Dependency-Check). Shell logic lives in `.github/scripts/`; actions are pinned to commit SHAs. Dependabot is disabled (`.github/dependabot.yml.disabled`).
 

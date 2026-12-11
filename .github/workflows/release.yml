@@ -8,14 +8,15 @@
 # itself is the artefact that consumers `go get`.
 #
 #   verify ──┬─► validate-test ──────────┐
-#            ├─► validate-quality ───────┼──► publish
-#            └─► validate-dependencies ──┘
+#            ├─► validate-quality ───────┤
+#            ├─► validate-dependencies ──┼──► publish
+#            └─► validate-e2e ───────────┘
 #
-# Nothing is published until every gate has passed at the tagged commit.
-#
-# Before tagging: the end-to-end suite (e2e.yml, started by hand) should have
-# passed on the same commit. It is not a gate here because it needs the
-# augmenter image from its own repository.
+# Nothing is published until every gate has passed at the tagged commit. The
+# end-to-end suite is one of them: it runs against the PUBLISHED augmenter image
+# (the same one ci.yml uses), so a release is held back if that image is
+# unavailable or the suite fails. To release against an unpublished augmenter,
+# run e2e.yml by hand first; it is not a substitute for this gate.
 #
 # workflow_dispatch: GitHub runs this file and the reusable validate-*.yml from
 # the DISPATCHING ref, not from the tag, so verify refuses a dispatch unless
@@ -102,11 +103,26 @@ jobs:
     with:
       ref: ${{ github.event.inputs.tag || github.ref }}
 
+  # ── same as ci.yml: real OpenBao, TSA, PKI and the published augmenter ────
+  validate-e2e:
+    name: Validate / End to end
+    needs: verify
+    uses: ./.github/workflows/validate-e2e.yml
+    secrets: inherit
+    # The called workflow reads the private augmenter image from GHCR; a caller
+    # must grant at least what the callee asks for, and this file's default is
+    # contents: read only.
+    permissions:
+      contents: read
+      packages: read
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+
   # ── release-only: the GitHub Release consuming services see ──────────────
   publish:
     name: GitHub Release
     runs-on: ubuntu-latest
-    needs: [verify, validate-test, validate-quality, validate-dependencies]
+    needs: [verify, validate-test, validate-quality, validate-dependencies, validate-e2e]
     timeout-minutes: 10
     permissions:
       contents: write
